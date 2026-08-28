@@ -100,10 +100,21 @@ app.use((req, res) => {
 });
 
 // Central error handler. Never leak a stack trace or driver message to a client.
-app.use((error: Error, _req: Request, res: Response, _next: NextFunction) => {
+app.use((error: Error & { status?: number; statusCode?: number }, _req: Request, res: Response, _next: NextFunction) => {
   if (error?.message?.startsWith('Origin ')) {
     return res.status(403).json({ message: 'This origin is not allowed to call the API.' });
   }
+
+  // A malformed JSON body is the caller's mistake, not ours. body-parser marks
+  // these with a 4xx status, which was previously flattened to a 500.
+  const status = error?.status ?? error?.statusCode;
+  if (error instanceof SyntaxError && status === 400) {
+    return res.status(400).json({ message: 'That request body is not valid JSON.' });
+  }
+  if (typeof status === 'number' && status >= 400 && status < 500) {
+    return res.status(status).json({ message: 'That request could not be processed.' });
+  }
+
   console.error('[unhandled]', error);
   res.status(500).json({ message: 'Internal server error' });
 });

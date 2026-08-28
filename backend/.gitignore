@@ -10,8 +10,8 @@ dist
 .env.production
 .env.development
 
-# Drizzle migrations metadata
-drizzle/meta
+# Drizzle migration snapshots are tracked on purpose: generating the next
+# migration diffs against them, so ignoring them breaks migration history.
 
 # Uploaded files (videos, images, certificates)
 public/uploads

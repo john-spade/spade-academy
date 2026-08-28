@@ -19,3 +19,6 @@ Thumbs.db
 backend/public/uploads/
 Web/_site/
 Web/node_modules.npm-migration-backup/
+
+# Scratch file written by the dev-database bootstrap
+.dev-db-url
