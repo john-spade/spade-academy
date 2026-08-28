@@ -1,161 +1,290 @@
 import { db } from '../db/index.js';
 import {
-    userModuleProgress,
-    modules,
-    courses,
-    quizzes,
-    quizAttempts,
-    certificates
+    userModuleProgress, userLessonProgress, modules, lessons, courses,
+    quizzes, quizAttempts, certificates, enrollments, planDocuments,
+    planDocumentVersions, planAcknowledgements,
 } from '../db/schema.js';
-import { eq, and, count, inArray, isNotNull, ne } from 'drizzle-orm';
+import { eq, and, count, inArray } from 'drizzle-orm';
 import { generateCertificateLogic } from './certificate.js';
 import type { Response } from 'express';
 import type { AuthRequest } from '../middleware/auth.js';
 
-// ─────────────────────────────────────────────
-// POST /api/progress/video-watched
-// ─────────────────────────────────────────────
-export const updateVideoProgress = async (req: AuthRequest, res: Response) => {
-    const { moduleId, lastPosition, duration, isCompleted } = req.body;
-    const userId = req.user?.id;
+/**
+ * Fraction of a module's runtime that must actually be watched.
+ *
+ * Not 100%: trailing credits, a paused final second, and player rounding all
+ * legitimately fall short. 90% is high enough that the video was seen and low
+ * enough that honest learners are not blocked.
+ */
+const REQUIRED_WATCH_RATIO = 0.9;
 
-    if (!userId) return res.status(401).json({ message: 'Unauthorized' });
+/** Longest heartbeat gap we will credit, so a tab left open earns nothing. */
+const MAX_HEARTBEAT_CREDIT_SECONDS = 90;
+
+/** The learner must be enrolled before any progress is recorded. */
+const requireEnrollment = async (userId: string, courseId: string) => {
+    const [enrollment] = await db.select({ id: enrollments.id, status: enrollments.status })
+        .from(enrollments)
+        .where(and(eq(enrollments.userId, userId), eq(enrollments.courseId, courseId)))
+        .limit(1);
+    return enrollment && enrollment.status !== 'WITHDRAWN' ? enrollment : null;
+};
+
+/**
+ * Employees of an organization must sign off on the current written plan
+ * before any progress counts, when the course requires it.
+ */
+const planSatisfied = async (userId: string, organizationId: string | null, courseId: string) => {
+    if (!organizationId) return true;
+
+    const [course] = await db.select({ requiresPlanAcknowledgement: courses.requiresPlanAcknowledgement })
+        .from(courses).where(eq(courses.id, courseId)).limit(1);
+    if (!course?.requiresPlanAcknowledgement) return true;
+
+    const docs = await db.select({ currentVersionId: planDocuments.currentVersionId })
+        .from(planDocuments)
+        .where(and(eq(planDocuments.organizationId, organizationId), eq(planDocuments.kind, 'WVPP')));
+
+    const versionIds = docs.map((d) => d.currentVersionId).filter(Boolean) as string[];
+    // No plan published yet: the employer, not the employee, is the blocker.
+    if (versionIds.length === 0) return true;
+
+    const acks = await db.select({ id: planAcknowledgements.id })
+        .from(planAcknowledgements)
+        .where(and(
+            eq(planAcknowledgements.userId, userId),
+            inArray(planAcknowledgements.planDocumentVersionId, versionIds),
+        ));
+
+    return acks.length >= versionIds.length;
+};
+
+/**
+ * POST /api/progress/video-watched
+ *
+ * Heartbeat from the course player. The client proposes a position; the server
+ * decides what that is worth. Watched time accumulates only in increments the
+ * wall clock could actually have produced, and a module completes only when
+ * accumulated time approaches its declared duration — so declaring completion
+ * from the client no longer issues a certificate.
+ */
+export const updateVideoProgress = async (req: AuthRequest, res: Response) => {
+    const { moduleId, lastPosition } = req.body;
+    const actor = req.user;
+
+    if (!actor) return res.status(401).json({ message: 'Unauthorized' });
     if (!moduleId) return res.status(400).json({ message: 'Module ID is required' });
 
     try {
-        const [existing] = await db.select()
-            .from(userModuleProgress)
-            .where(and(
-                eq(userModuleProgress.userId, userId),
-                eq(userModuleProgress.moduleId, moduleId)
-            ));
+        const [module] = await db.select({
+            id: modules.id, courseId: modules.courseId, duration: modules.duration, video: modules.video,
+        }).from(modules).where(eq(modules.id, moduleId)).limit(1);
+        if (!module) return res.status(404).json({ message: 'Module not found' });
 
-        if (existing) {
-            if (isCompleted === true) {
-                // ✅ Always allow upgrading to completed
-                await db.update(userModuleProgress)
-                    .set({
-                        videoWatched: true,
-                        lastPosition: Math.floor(lastPosition || 0),
-                        updatedAt: new Date()
-                    })
-                    .where(eq(userModuleProgress.id, existing.id));
-            } else {
-                // ✅ Heartbeat — only update position if not already fully watched
-                if (!existing.videoWatched) {
-                    await db.update(userModuleProgress)
-                        .set({
-                            lastPosition: Math.floor(lastPosition || 0),
-                            updatedAt: new Date()
-                        })
-                        .where(eq(userModuleProgress.id, existing.id));
-                }
-            }
-        } else {
-            // ✅ First time — create fresh record
-            await db.insert(userModuleProgress).values({
-                userId,
-                moduleId,
-                videoWatched: isCompleted === true,
-                lastPosition: Math.floor(lastPosition || 0),
+        if (!(await requireEnrollment(actor.id, module.courseId))) {
+            return res.status(403).json({ message: 'You are not enrolled in this course.' });
+        }
+        if (!(await planSatisfied(actor.id, actor.organizationId, module.courseId))) {
+            return res.status(403).json({
+                message: 'Review and sign off on your workplace plan before starting this training.',
+                code: 'PLAN_ACKNOWLEDGEMENT_REQUIRED',
             });
         }
 
-        // ✅ Only trigger certificate check on explicit completion
-        if (isCompleted === true) {
-            const [module] = await db.select({ courseId: modules.courseId })
-                .from(modules)
-                .where(eq(modules.id, moduleId))
-                .limit(1);
+        const position = Math.max(0, Math.floor(Number(lastPosition) || 0));
+        const now = new Date();
 
-            if (module) {
-                await checkAndGenerateCertificate(userId, module.courseId)
-                    .catch(err => console.log('[CertCheck] Not ready yet:', err.message));
-            }
+        const [existing] = await db.select().from(userModuleProgress)
+            .where(and(eq(userModuleProgress.userId, actor.id), eq(userModuleProgress.moduleId, moduleId)))
+            .limit(1);
+
+        if (!existing) {
+            await db.insert(userModuleProgress).values({
+                userId: actor.id,
+                moduleId,
+                videoWatched: false,
+                lastPosition: position,
+                watchedSeconds: 0,
+                firstSeenAt: now,
+            });
+            return res.json({ videoWatched: false, watchedSeconds: 0, requiredSeconds: requiredSeconds(module.duration) });
         }
 
-        return res.json({ message: 'Progress updated' });
+        if (existing.videoWatched) {
+            return res.json({ videoWatched: true, watchedSeconds: existing.watchedSeconds, alreadyComplete: true });
+        }
+
+        // Credit the smaller of: how far the player advanced, and how much real
+        // time has passed since the last heartbeat. Seeking forward therefore
+        // moves the marker but earns no watch credit.
+        const elapsedRealSeconds = Math.max(0, Math.floor((now.getTime() - existing.updatedAt.getTime()) / 1000));
+        const playerAdvance = Math.max(0, position - existing.lastPosition);
+        const credit = Math.min(playerAdvance, elapsedRealSeconds, MAX_HEARTBEAT_CREDIT_SECONDS);
+
+        const watchedSeconds = existing.watchedSeconds + credit;
+        const needed = requiredSeconds(module.duration);
+        const nowComplete = watchedSeconds >= needed;
+
+        await db.update(userModuleProgress).set({
+            lastPosition: position,
+            watchedSeconds,
+            videoWatched: nowComplete,
+            completedAt: nowComplete ? now : null,
+            updatedAt: now,
+        }).where(eq(userModuleProgress.id, existing.id));
+
+        if (nowComplete) {
+            await checkAndGenerateCertificate(actor.id, module.courseId)
+                .catch((error) => console.log('[CertCheck] not ready:', error.message));
+        }
+
+        return res.json({
+            videoWatched: nowComplete,
+            watchedSeconds,
+            requiredSeconds: needed,
+            creditedSeconds: credit,
+        });
     } catch (error) {
         console.error('Update video progress error:', error);
         return res.status(500).json({ message: 'Internal server error' });
     }
 };
 
-// ─────────────────────────────────────────────
-// GET /api/progress/my-progress
-// ─────────────────────────────────────────────
+/**
+ * A module with no recorded duration cannot be verified by time, so it falls
+ * back to a nominal five minutes rather than completing instantly.
+ */
+const requiredSeconds = (duration: number) =>
+    Math.max(1, Math.floor((duration > 0 ? duration : 300) * REQUIRED_WATCH_RATIO));
+
+/**
+ * The single definition of course completion.
+ *
+ * The previous build had two: one counted only modules carrying a video and
+ * ignored lessons, the other preferred lessons — so a lesson-only course could
+ * show 100% while never issuing a certificate. Here, a module counts as done
+ * when its lessons are all complete (if it has lessons) or its video is
+ * verified watched (if it has one); a module with neither is informational and
+ * does not gate anything.
+ */
+export const courseCompletionState = async (userId: string, courseId: string) => {
+    const courseModules = await db.select({
+        id: modules.id, video: modules.video, duration: modules.duration, title: modules.title, order: modules.order,
+    }).from(modules).where(eq(modules.courseId, courseId)).orderBy(modules.order);
+
+    const moduleIds = courseModules.map((m) => m.id);
+    if (moduleIds.length === 0) {
+        return { totalGates: 0, clearedGates: 0, completionPercent: 0, isComplete: false, modules: [], totalQuizzes: 0, passedQuizzes: 0 };
+    }
+
+    const [lessonRows, progressRows, completedLessonRows, quizRows] = await Promise.all([
+        db.select({ id: lessons.id, moduleId: lessons.moduleId }).from(lessons).where(inArray(lessons.moduleId, moduleIds)),
+        db.select({ moduleId: userModuleProgress.moduleId, videoWatched: userModuleProgress.videoWatched, watchedSeconds: userModuleProgress.watchedSeconds })
+            .from(userModuleProgress)
+            .where(and(eq(userModuleProgress.userId, userId), inArray(userModuleProgress.moduleId, moduleIds))),
+        db.select({ lessonId: userLessonProgress.lessonId }).from(userLessonProgress).where(eq(userLessonProgress.userId, userId)),
+        db.select({ id: quizzes.id, moduleId: quizzes.moduleId }).from(quizzes).where(inArray(quizzes.moduleId, moduleIds)),
+    ]);
+
+    const completedLessonIds = new Set(completedLessonRows.map((r) => r.lessonId));
+    const progressByModule = new Map(progressRows.map((r) => [r.moduleId, r]));
+
+    const quizIds = quizRows.map((q) => q.id);
+    const passedQuizIds = quizIds.length
+        ? new Set((await db.select({ quizId: quizAttempts.quizId }).from(quizAttempts)
+            .where(and(
+                eq(quizAttempts.userId, userId),
+                eq(quizAttempts.passed, true),
+                inArray(quizAttempts.quizId, quizIds),
+            ))).map((r) => r.quizId))
+        : new Set<string>();
+
+    const moduleStates = courseModules.map((module) => {
+        const moduleLessons = lessonRows.filter((l) => l.moduleId === module.id);
+        const progress = progressByModule.get(module.id);
+        const quiz = quizRows.find((q) => q.moduleId === module.id);
+
+        const contentDone = moduleLessons.length > 0
+            ? moduleLessons.every((l) => completedLessonIds.has(l.id))
+            : module.video
+                ? Boolean(progress?.videoWatched)
+                : true;
+
+        const quizDone = quiz ? passedQuizIds.has(quiz.id) : true;
+        const gated = moduleLessons.length > 0 || Boolean(module.video) || Boolean(quiz);
+
+        return {
+            moduleId: module.id,
+            title: module.title,
+            order: module.order,
+            lessonCount: moduleLessons.length,
+            completedLessons: moduleLessons.filter((l) => completedLessonIds.has(l.id)).length,
+            hasVideo: Boolean(module.video),
+            videoWatched: Boolean(progress?.videoWatched),
+            watchedSeconds: progress?.watchedSeconds ?? 0,
+            requiredSeconds: module.video ? requiredSeconds(module.duration) : 0,
+            hasQuiz: Boolean(quiz),
+            quizPassed: quizDone && Boolean(quiz),
+            gated,
+            complete: contentDone && quizDone,
+        };
+    });
+
+    const gatedModules = moduleStates.filter((m) => m.gated);
+    const clearedGates = gatedModules.filter((m) => m.complete).length;
+    const totalGates = gatedModules.length;
+
+    return {
+        totalGates,
+        clearedGates,
+        completionPercent: totalGates > 0 ? Math.round((clearedGates / totalGates) * 100) : 0,
+        isComplete: totalGates > 0 && clearedGates === totalGates,
+        totalQuizzes: quizIds.length,
+        passedQuizzes: passedQuizIds.size,
+        modules: moduleStates,
+    };
+};
+
+/** GET /api/progress/my-progress — only courses the learner is enrolled in. */
 export const getUserProgress = async (req: AuthRequest, res: Response) => {
-    const userId = req.user?.id;
-    if (!userId) return res.status(401).json({ message: 'Unauthorized' });
+    const actor = req.user;
+    if (!actor) return res.status(401).json({ message: 'Unauthorized' });
 
     try {
-        const allProgress = await db.select({
-            moduleId: userModuleProgress.moduleId,
-            videoWatched: userModuleProgress.videoWatched,
-            lastPosition: userModuleProgress.lastPosition,
-            courseId: modules.courseId,
-            courseTitle: courses.title,
-            duration: modules.duration,
-        })
-        .from(userModuleProgress)
-        .innerJoin(modules, eq(userModuleProgress.moduleId, modules.id))
-        .innerJoin(courses, eq(modules.courseId, courses.id))
-        .where(eq(userModuleProgress.userId, userId));
-
-        const enrolledCourses = await db.select({
+        const enrolled = await db.select({
             courseId: courses.id,
             courseTitle: courses.title,
-            totalModules: count(modules.id),
-        })
-        .from(courses)
-        .innerJoin(modules, eq(modules.courseId, courses.id))
-        .groupBy(courses.id, courses.title);
+            status: enrollments.status,
+            dueAt: enrollments.dueAt,
+        }).from(enrollments)
+            .innerJoin(courses, eq(enrollments.courseId, courses.id))
+            .where(eq(enrollments.userId, actor.id));
 
-        const courseMap: Record<string, {
-            courseId: string;
-            courseTitle: string;
-            totalModules: number;
-            watchedModules: number;
-            completionPercent: number;
-        }> = {};
-
-        for (const course of enrolledCourses) {
-            courseMap[course.courseId] = {
-                courseId: course.courseId,
-                courseTitle: course.courseTitle,
-                totalModules: Number(course.totalModules),
-                watchedModules: 0,
-                completionPercent: 0,
+        const progress = await Promise.all(enrolled.map(async (row) => {
+            const state = await courseCompletionState(actor.id, row.courseId);
+            return {
+                courseId: row.courseId,
+                courseTitle: row.courseTitle,
+                status: row.status,
+                dueAt: row.dueAt,
+                totalModules: state.totalGates,
+                watchedModules: state.clearedGates,
+                completionPercent: state.completionPercent,
+                isComplete: state.isComplete,
             };
-        }
-
-        for (const row of allProgress) {
-            if (courseMap[row.courseId] && row.videoWatched) {
-                courseMap[row.courseId].watchedModules++;
-            }
-        }
-
-        const result = Object.values(courseMap).map(c => ({
-            ...c,
-            completionPercent: c.totalModules > 0
-                ? Math.round((c.watchedModules / c.totalModules) * 100)
-                : 0
         }));
 
-        const totalModules = result.reduce((sum, c) => sum + c.totalModules, 0);
-        const watchedModules = result.reduce((sum, c) => sum + c.watchedModules, 0);
-        const overallPercent = totalModules > 0
-            ? Math.round((watchedModules / totalModules) * 100)
-            : 0;
+        const totalModules = progress.reduce((sum, c) => sum + c.totalModules, 0);
+        const watchedModules = progress.reduce((sum, c) => sum + c.watchedModules, 0);
 
         return res.json({
-            progress: result,
+            progress,
             overall: {
                 totalModules,
                 watchedModules,
-                overallPercent,
-                activeCourses: result.length,
-            }
+                overallPercent: totalModules > 0 ? Math.round((watchedModules / totalModules) * 100) : 0,
+                activeCourses: progress.filter((c) => c.status === 'ACTIVE').length,
+            },
         });
     } catch (error) {
         console.error('Get user progress error:', error);
@@ -163,117 +292,68 @@ export const getUserProgress = async (req: AuthRequest, res: Response) => {
     }
 };
 
-// ─────────────────────────────────────────────
-// POST /api/progress/generate-certificate
-// ─────────────────────────────────────────────
+/** POST /api/progress/generate-certificate */
 export const manualGenerateCertificate = async (req: AuthRequest, res: Response) => {
     const { courseId } = req.body;
-    const userId = req.user?.id;
+    const actor = req.user;
 
-    if (!userId) return res.status(401).json({ message: 'Unauthorized' });
+    if (!actor) return res.status(401).json({ message: 'Unauthorized' });
     if (!courseId) return res.status(400).json({ message: 'Course ID is required' });
 
     try {
-        console.log(`[Certificate] Manual generation requested by user ${userId} for course ${courseId}`);
-        await checkAndGenerateCertificate(userId, courseId);
-
-        const [cert] = await db.select()
-            .from(certificates)
-            .where(and(
-                eq(certificates.userId, userId),
-                eq(certificates.courseId, courseId)
-            ))
-            .limit(1);
-
-        if (!cert) {
-            return res.status(404).json({
-                message: 'Certificate was not found after generation. Please refresh.'
-            });
+        if (!(await requireEnrollment(actor.id, courseId))) {
+            return res.status(403).json({ message: 'You are not enrolled in this course.' });
         }
 
-        return res.json({ message: 'Certificate ready!', certificate: cert });
+        const cert = await checkAndGenerateCertificate(actor.id, courseId);
+        if (!cert) return res.status(404).json({ message: 'Certificate was not found after generation. Refresh and try again.' });
+
+        return res.json({ message: 'Certificate ready.', certificate: cert });
     } catch (error: any) {
-        console.error('Manual certificate generation error:', error);
-        if (error.message?.startsWith('Requirements not met:')) {
+        if (error?.message?.startsWith('Requirements not met:')) {
             return res.status(400).json({ message: error.message });
         }
-        return res.status(500).json({ message: error?.message || 'Internal server error' });
+        console.error('Manual certificate generation error:', error);
+        return res.status(500).json({ message: 'Internal server error' });
     }
 };
 
-// ─────────────────────────────────────────────
-// HELPER: Check and auto-generate certificate
-// ─────────────────────────────────────────────
+/**
+ * Issues a certificate when every gate for the course has been cleared.
+ *
+ * Idempotent per training cycle: calling it repeatedly returns the existing
+ * certificate rather than appending duplicate audit rows.
+ */
 export const checkAndGenerateCertificate = async (userId: string, courseId: string) => {
-    try {
-        const courseModules = await db.select({ id: modules.id })
-            .from(modules)
-            .where(and(
-                eq(modules.courseId, courseId),
-                isNotNull(modules.video),
-                ne(modules.video, '')
-            ));
+    const state = await courseCompletionState(userId, courseId);
 
-        const moduleCount = courseModules.length;
-        if (moduleCount === 0) return;
+    if (state.totalGates === 0) return null;
 
-        const moduleIds = courseModules.map(m => m.id);
-
-        const [watchedCountResult] = await db.select({ count: count() })
-            .from(userModuleProgress)
-            .where(and(
-                eq(userModuleProgress.userId, userId),
-                eq(userModuleProgress.videoWatched, true),
-                inArray(userModuleProgress.moduleId, moduleIds)
-            ));
-
-        const watchedInThisCourse = Number(watchedCountResult?.count || 0);
-
-        const courseQuizzes = await db.select({ id: quizzes.id })
-            .from(quizzes)
-            .where(inArray(quizzes.moduleId, moduleIds));
-
-        const quizIds = courseQuizzes.map(q => q.id);
-        const quizCount = quizIds.length;
-
-        let passedInThisCourse = 0;
-        if (quizCount > 0) {
-            const passedQuizzesResult = await db.select({ quizId: quizAttempts.quizId })
-                .from(quizAttempts)
-                .where(and(
-                    eq(quizAttempts.userId, userId),
-                    eq(quizAttempts.passed, true),
-                    inArray(quizAttempts.quizId, quizIds)
-                ));
-            passedInThisCourse = new Set(passedQuizzesResult.map(q => q.quizId)).size;
-        }
-
-        console.log(`[CertDebug] User: ${userId}, Course: ${courseId}`);
-        console.log(`[CertDebug] Modules: ${moduleCount}, Watched: ${watchedInThisCourse}`);
-        console.log(`[CertDebug] Quizzes: ${quizCount}, Passed: ${passedInThisCourse}`);
-
-        if (watchedInThisCourse < moduleCount) {
-            throw new Error(`Requirements not met: Only ${watchedInThisCourse}/${moduleCount} videos watched.`);
-        }
-        if (passedInThisCourse < quizCount) {
-            throw new Error(`Requirements not met: Only ${passedInThisCourse}/${quizCount} quizzes passed.`);
-        }
-
-        const [existingCert] = await db.select()
-            .from(certificates)
-            .where(and(
-                eq(certificates.userId, userId),
-                eq(certificates.courseId, courseId)
-            ));
-
-        if (!existingCert) {
-            console.log(`[CertDebug] Generating new certificate...`);
-            await generateCertificateLogic(userId, courseId);
-        } else {
-            console.log(`[CertDebug] Certificate already exists.`);
-        }
-    } catch (error: any) {
-        console.error('Error in checkAndGenerateCertificate:', error);
-        throw error;
+    if (!state.isComplete) {
+        const outstanding = state.modules.filter((m) => m.gated && !m.complete).map((m) => m.title);
+        throw new Error(`Requirements not met: ${state.clearedGates}/${state.totalGates} sections complete. Outstanding: ${outstanding.join(', ')}`);
     }
+
+    const [course] = await db.select().from(courses).where(eq(courses.id, courseId)).limit(1);
+    if (!course) throw new Error('Course not found');
+
+    const cycleKey = currentCycleKey(course.requiresAnnualRetraining);
+
+    const [existing] = await db.select().from(certificates)
+        .where(and(
+            eq(certificates.userId, userId),
+            eq(certificates.courseId, courseId),
+            eq(certificates.cycleKey, cycleKey),
+        )).limit(1);
+
+    if (existing) return existing;
+
+    return generateCertificateLogic(userId, courseId, cycleKey);
 };
+
+/**
+ * Identifies the annual training cycle a completion belongs to, so recertifying
+ * next year issues a new certificate instead of overwriting this year's.
+ */
+export const currentCycleKey = (requiresAnnualRetraining: boolean) =>
+    requiresAnnualRetraining ? String(new Date().getFullYear()) : 'initial';

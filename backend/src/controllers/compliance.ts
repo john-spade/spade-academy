@@ -1,64 +1,475 @@
 import { db } from '../db/index.js';
-import { companyQuestions, courses, trainingRecords, users } from '../db/schema.js';
-import { and, desc, eq } from 'drizzle-orm';
+import {
+    companyQuestions, courses, trainingRecords, users, organizations,
+    organizationCourseConfig, interactionOffers, planAcknowledgements,
+    planDocumentVersions, planDocuments,
+} from '../db/schema.js';
+import { and, desc, eq, inArray, isNull } from 'drizzle-orm';
 import type { Response } from 'express';
-import type { AuthRequest } from '../middleware/auth.js';
+import { type AuthRequest, tenantScope } from '../middleware/auth.js';
+import { sendMail, questionRoutedEmail } from '../services/mailer.js';
+import { recordAudit } from '../services/audit.js';
+import { FRONTEND_URL } from '../config.js';
 
+/**
+ * Course compliance context for the learner: the mandated disclosure fields,
+ * the employer's own contact details where supplied, and this learner's Q&A.
+ *
+ * Employer-supplied configuration overrides the course defaults, so two
+ * organizations taking the same core course see their own reporting contacts
+ * and evacuation routes rather than a shared placeholder.
+ */
 export const getCourseCompliance = async (req: AuthRequest, res: Response) => {
     const courseId = req.params.courseId as string;
-    const userId = req.user?.id;
-    if (!userId) return res.status(401).json({ message: 'Unauthorized' });
+    const actor = req.user;
+    if (!actor) return res.status(401).json({ message: 'Unauthorized' });
 
-    const [course] = await db.select({
-        id: courses.id, title: courses.title, requiresAnnualRetraining: courses.requiresAnnualRetraining,
-        renewalMonths: courses.renewalMonths, planVersion: courses.planVersion,
-        trainingSummary: courses.trainingSummary,
-        trainingFacilitatorName: courses.trainingFacilitatorName,
-        trainingFacilitatorQualifications: courses.trainingFacilitatorQualifications,
-        companyContactName: courses.companyContactName, companyContactTitle: courses.companyContactTitle,
-        companyContactMethod: courses.companyContactMethod,
-    }).from(courses).where(eq(courses.id, courseId)).limit(1);
-    if (!course) return res.status(404).json({ message: 'Course not found' });
+    try {
+        const [course] = await db.select({
+            id: courses.id, title: courses.title,
+            requiresAnnualRetraining: courses.requiresAnnualRetraining,
+            renewalMonths: courses.renewalMonths, planVersion: courses.planVersion,
+            trainingSummary: courses.trainingSummary,
+            trainingFacilitatorName: courses.trainingFacilitatorName,
+            trainingFacilitatorQualifications: courses.trainingFacilitatorQualifications,
+            companyContactName: courses.companyContactName,
+            companyContactTitle: courses.companyContactTitle,
+            companyContactMethod: courses.companyContactMethod,
+            requiresPlanAcknowledgement: courses.requiresPlanAcknowledgement,
+        }).from(courses).where(eq(courses.id, courseId)).limit(1);
+        if (!course) return res.status(404).json({ message: 'Course not found' });
 
-    const where = req.user?.role === 'ADMIN'
-        ? eq(companyQuestions.courseId, courseId)
-        : and(eq(companyQuestions.courseId, courseId), eq(companyQuestions.userId, userId));
-    const questions = await db.select({
-        id: companyQuestions.id, question: companyQuestions.question, status: companyQuestions.status,
-        response: companyQuestions.response, askedAt: companyQuestions.askedAt, respondedAt: companyQuestions.respondedAt,
-        learnerName: users.fullName,
-    }).from(companyQuestions).innerJoin(users, eq(companyQuestions.userId, users.id)).where(where).orderBy(desc(companyQuestions.askedAt));
-    res.json({ course, questions });
+        let employerConfig = null;
+        if (actor.organizationId) {
+            const [config] = await db.select().from(organizationCourseConfig)
+                .where(and(
+                    eq(organizationCourseConfig.organizationId, actor.organizationId),
+                    eq(organizationCourseConfig.courseId, courseId),
+                )).limit(1);
+            employerConfig = config ?? null;
+        }
+
+        // The learner always sees their own questions. An employer-side
+        // responder sees their organization's; a Verge admin sees all.
+        const canSeeOthers = actor.role === 'ADMIN'
+            || (actor.memberRole && ['OWNER', 'ADMIN', 'MANAGER', 'KNOWLEDGEABLE_CONTACT'].includes(actor.memberRole));
+
+        const where = !canSeeOthers
+            ? and(eq(companyQuestions.courseId, courseId), eq(companyQuestions.userId, actor.id))
+            : actor.role === 'ADMIN' && !actor.organizationId
+                ? eq(companyQuestions.courseId, courseId)
+                : and(eq(companyQuestions.courseId, courseId), eq(companyQuestions.organizationId, actor.organizationId!));
+
+        const questions = await db.select({
+            id: companyQuestions.id, question: companyQuestions.question, status: companyQuestions.status,
+            response: companyQuestions.response, askedAt: companyQuestions.askedAt,
+            respondedAt: companyQuestions.respondedAt, learnerName: users.fullName,
+        }).from(companyQuestions)
+            .innerJoin(users, eq(companyQuestions.userId, users.id))
+            .where(where)
+            .orderBy(desc(companyQuestions.askedAt));
+
+        res.json({
+            course: {
+                ...course,
+                // Employer values win where present.
+                companyContactName: employerConfig?.companyContactName || course.companyContactName,
+                companyContactTitle: employerConfig?.companyContactTitle || course.companyContactTitle,
+                companyContactMethod: employerConfig?.companyContactMethod || course.companyContactMethod,
+            },
+            employerPlan: employerConfig ? {
+                evacuationRoutes: employerConfig.evacuationRoutes,
+                reportingProcedure: employerConfig.reportingProcedure,
+                emergencyNumbers: employerConfig.emergencyNumbers,
+                siteNotes: employerConfig.siteNotes,
+            } : null,
+            questions,
+            canRespond: Boolean(canSeeOthers),
+        });
+    } catch (error) {
+        console.error('Course compliance error:', error);
+        res.status(500).json({ message: 'Internal server error' });
+    }
 };
 
+/**
+ * SB 553 treats the *opportunity* to ask as the interactive element, so the
+ * player records that the route was presented even when nothing is asked.
+ */
+export const recordInteractionOffer = async (req: AuthRequest, res: Response) => {
+    const courseId = req.params.courseId as string;
+    const actor = req.user;
+    if (!actor) return res.status(401).json({ message: 'Unauthorized' });
+
+    try {
+        await db.insert(interactionOffers).values({
+            userId: actor.id,
+            courseId,
+            moduleId: typeof req.body?.moduleId === 'string' ? req.body.moduleId : null,
+        });
+        res.status(201).json({ recorded: true });
+    } catch (error) {
+        console.error('Interaction offer error:', error);
+        res.status(500).json({ message: 'Internal server error' });
+    }
+};
+
+/** Routes a learner question to their employer's knowledgeable contact. */
 export const askCompanyQuestion = async (req: AuthRequest, res: Response) => {
     const courseId = req.params.courseId as string;
-    const userId = req.user?.id;
+    const actor = req.user;
     const question = typeof req.body.question === 'string' ? req.body.question.trim() : '';
-    if (!userId) return res.status(401).json({ message: 'Unauthorized' });
-    if (!question) return res.status(400).json({ message: 'A question is required' });
-    const [created] = await db.insert(companyQuestions).values({ courseId, userId, question }).returning();
-    res.status(201).json(created);
+
+    if (!actor) return res.status(401).json({ message: 'Unauthorized' });
+    if (!question) return res.status(400).json({ message: 'Type your question before sending it.' });
+    if (question.length > 4000) return res.status(400).json({ message: 'Keep your question under 4000 characters.' });
+
+    try {
+        const [created] = await db.insert(companyQuestions).values({
+            courseId,
+            userId: actor.id,
+            organizationId: actor.organizationId,
+            question,
+        }).returning();
+
+        // Notify the employer's designated responder, not every platform admin.
+        if (actor.organizationId) {
+            const contacts = await db.select({ email: users.email, fullName: users.fullName })
+                .from(users)
+                .where(and(
+                    eq(users.organizationId, actor.organizationId),
+                    inArray(users.memberRole, ['KNOWLEDGEABLE_CONTACT', 'OWNER']),
+                    eq(users.isActive, true),
+                ));
+
+            const [course] = await db.select({ title: courses.title }).from(courses).where(eq(courses.id, courseId)).limit(1);
+
+            await Promise.all(contacts.filter((c) => c.email).map((contact) => {
+                const message = questionRoutedEmail({
+                    contactName: contact.fullName,
+                    learnerName: actor.fullName,
+                    courseTitle: course?.title ?? 'your assigned training',
+                    question,
+                    url: `${FRONTEND_URL}/employer/questions`,
+                });
+                return sendMail({ ...message, to: contact.email! });
+            }));
+        }
+
+        res.status(201).json(created);
+    } catch (error) {
+        console.error('Ask company question error:', error);
+        res.status(500).json({ message: 'Internal server error' });
+    }
 };
 
+/** Answering is limited to the asking employee's own organization. */
 export const answerCompanyQuestion = async (req: AuthRequest, res: Response) => {
     const questionId = req.params.questionId as string;
-    const responderId = req.user?.id;
+    const actor = req.user;
     const response = typeof req.body.response === 'string' ? req.body.response.trim() : '';
-    if (!responderId) return res.status(401).json({ message: 'Unauthorized' });
-    if (!response) return res.status(400).json({ message: 'A response is required' });
-    const [updated] = await db.update(companyQuestions).set({
-        response, status: 'ANSWERED', respondedByUserId: responderId, respondedAt: new Date(),
-    }).where(eq(companyQuestions.id, questionId)).returning();
-    if (!updated) return res.status(404).json({ message: 'Question not found' });
-    res.json(updated);
+
+    if (!actor) return res.status(401).json({ message: 'Unauthorized' });
+    if (!response) return res.status(400).json({ message: 'Write a response before sending it.' });
+
+    try {
+        const [question] = await db.select().from(companyQuestions).where(eq(companyQuestions.id, questionId)).limit(1);
+        if (!question) return res.status(404).json({ message: 'Question not found' });
+
+        const isPlatformAdmin = actor.role === 'ADMIN' && !actor.organizationId;
+        const sameOrg = Boolean(actor.organizationId) && question.organizationId === actor.organizationId;
+        const canRespond = actor.memberRole
+            && ['OWNER', 'ADMIN', 'MANAGER', 'KNOWLEDGEABLE_CONTACT'].includes(actor.memberRole);
+
+        if (!isPlatformAdmin && !(sameOrg && canRespond)) {
+            return res.status(403).json({ message: 'You can only answer questions from your own organization.' });
+        }
+
+        const [updated] = await db.update(companyQuestions).set({
+            response, status: 'ANSWERED', respondedByUserId: actor.id, respondedAt: new Date(),
+        }).where(eq(companyQuestions.id, questionId)).returning();
+
+        await recordAudit(req, {
+            action: 'question.answered',
+            entityType: 'company_question',
+            entityId: questionId,
+            organizationId: question.organizationId,
+        });
+
+        res.json(updated);
+    } catch (error) {
+        console.error('Answer company question error:', error);
+        res.status(500).json({ message: 'Internal server error' });
+    }
 };
 
+/**
+ * Training records, scoped to the caller's tenant.
+ *
+ * A learner sees their own. An employer administrator sees their
+ * organization's. A Verge platform admin must name an organization explicitly
+ * rather than receiving every customer's records by default.
+ */
 export const getTrainingRecords = async (req: AuthRequest, res: Response) => {
-    const userId = req.user?.id;
-    if (!userId) return res.status(401).json({ message: 'Unauthorized' });
-    const records = await db.select().from(trainingRecords)
-        .where(req.user?.role === 'ADMIN' ? undefined : eq(trainingRecords.userId, userId))
-        .orderBy(desc(trainingRecords.completedAt));
-    res.json(records);
+    const actor = req.user;
+    if (!actor) return res.status(401).json({ message: 'Unauthorized' });
+
+    try {
+        const canSeeOrg = actor.memberRole && ['OWNER', 'ADMIN', 'MANAGER'].includes(actor.memberRole);
+        const { organizationId, isPlatformAdmin } = tenantScope(req);
+
+        let where;
+        if (isPlatformAdmin && !actor.organizationId) {
+            if (!organizationId) {
+                return res.status(400).json({
+                    message: 'Name an organization to review. Records are not returned across all customers at once.',
+                });
+            }
+            where = eq(trainingRecords.organizationId, organizationId);
+        } else if (canSeeOrg && actor.organizationId) {
+            where = eq(trainingRecords.organizationId, actor.organizationId);
+        } else {
+            where = eq(trainingRecords.userId, actor.id);
+        }
+
+        const records = await db.select({
+            id: trainingRecords.id,
+            userId: trainingRecords.userId,
+            courseId: trainingRecords.courseId,
+            courseTitle: trainingRecords.courseTitle,
+            planVersion: trainingRecords.planVersion,
+            cycleKey: trainingRecords.cycleKey,
+            completedAt: trainingRecords.completedAt,
+            expiresAt: trainingRecords.expiresAt,
+            retainUntil: trainingRecords.retainUntil,
+            contentSnapshot: trainingRecords.contentSnapshot,
+            attendeeName: users.fullName,
+            attendeeJobTitle: users.jobTitle,
+        }).from(trainingRecords)
+            .innerJoin(users, eq(trainingRecords.userId, users.id))
+            .where(where)
+            .orderBy(desc(trainingRecords.completedAt));
+
+        res.json(records);
+    } catch (error) {
+        console.error('Training records error:', error);
+        res.status(500).json({ message: 'Internal server error' });
+    }
+};
+
+const csvCell = (value: unknown): string => {
+    if (value === null || value === undefined) return '';
+    const text = String(value);
+    // Neutralize spreadsheet formula injection from user-supplied names.
+    const guarded = /^[=+\-@\t\r]/.test(text) ? `'${text}` : text;
+    return `"${guarded.replace(/"/g, '""')}"`;
+};
+
+/**
+ * Audit-ready export carrying the four data points Cal/OSHA requires:
+ * when the training happened, what it covered, who delivered it and with what
+ * qualifications, and who attended with their job title.
+ */
+export const exportTrainingRecords = async (req: AuthRequest, res: Response) => {
+    const actor = req.user;
+    if (!actor) return res.status(401).json({ message: 'Unauthorized' });
+
+    try {
+        const { organizationId, isPlatformAdmin } = tenantScope(req);
+        const scopeOrgId = isPlatformAdmin && !actor.organizationId ? organizationId : actor.organizationId;
+
+        if (!scopeOrgId) {
+            return res.status(400).json({ message: 'An organization is required to export records.' });
+        }
+        const canExport = actor.role === 'ADMIN'
+            || (actor.memberRole && ['OWNER', 'ADMIN', 'MANAGER'].includes(actor.memberRole));
+        if (!canExport) return res.status(403).json({ message: 'Your role does not allow exporting records.' });
+
+        const [org] = await db.select({ name: organizations.name }).from(organizations)
+            .where(eq(organizations.id, scopeOrgId)).limit(1);
+
+        const rows = await db.select({
+            record: trainingRecords,
+            attendeeName: users.fullName,
+            attendeeJobTitle: users.jobTitle,
+            attendeeEmail: users.email,
+        }).from(trainingRecords)
+            .innerJoin(users, eq(trainingRecords.userId, users.id))
+            .where(eq(trainingRecords.organizationId, scopeOrgId))
+            .orderBy(desc(trainingRecords.completedAt));
+
+        const header = [
+            'Attendee name', 'Job title', 'Email', 'Course', 'Plan version', 'Training cycle',
+            'Completed (ISO)', 'Expires (ISO)', 'Retain until (ISO)',
+            'Trainer name', 'Trainer qualifications', 'Training summary',
+            'Modules covered', 'Certificate code', 'Plan version acknowledged',
+        ];
+
+        const lines = [header.map(csvCell).join(',')];
+        for (const { record, attendeeName, attendeeJobTitle, attendeeEmail } of rows) {
+            const snapshot = (record.contentSnapshot ?? {}) as Record<string, any>;
+            const moduleTitles = Array.isArray(snapshot.modules)
+                ? snapshot.modules.map((m: any) => m.title).join(' | ')
+                : '';
+            lines.push([
+                attendeeName,
+                attendeeJobTitle ?? '',
+                attendeeEmail ?? '',
+                record.courseTitle,
+                record.planVersion ?? '',
+                record.cycleKey,
+                record.completedAt?.toISOString() ?? '',
+                record.expiresAt?.toISOString() ?? '',
+                record.retainUntil?.toISOString() ?? '',
+                snapshot.trainingFacilitator?.name ?? '',
+                snapshot.trainingFacilitator?.qualifications ?? '',
+                snapshot.trainingSummary ?? '',
+                moduleTitles,
+                snapshot.certificateCode ?? '',
+                snapshot.planAcknowledgement?.versionLabel ?? '',
+            ].map(csvCell).join(','));
+        }
+
+        await recordAudit(req, {
+            action: 'records.exported',
+            entityType: 'organization',
+            entityId: scopeOrgId,
+            organizationId: scopeOrgId,
+            detail: { rowCount: rows.length },
+        });
+
+        const stamp = new Date().toISOString().slice(0, 10);
+        const safeName = (org?.name ?? 'organization').replace(/[^a-z0-9]+/gi, '-').toLowerCase();
+        res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+        res.setHeader('Content-Disposition', `attachment; filename="verge-training-records-${safeName}-${stamp}.csv"`);
+        // BOM so Excel reads UTF-8 names correctly.
+        res.send('﻿' + lines.join('\r\n'));
+    } catch (error) {
+        console.error('Export training records error:', error);
+        res.status(500).json({ message: 'Internal server error' });
+    }
+};
+
+/**
+ * Compliance Health Score for the employer dashboard.
+ *
+ * Deliberately explains itself: each factor returns its own contribution so
+ * the dashboard can show why the number is what it is, rather than an opaque
+ * grade the customer cannot act on.
+ */
+export const complianceHealth = async (req: AuthRequest, res: Response) => {
+    const actor = req.user;
+    if (!actor?.organizationId) return res.status(404).json({ message: 'No organization for this account' });
+
+    try {
+        const orgId = actor.organizationId;
+
+        const members = await db.select({ id: users.id }).from(users)
+            .where(and(eq(users.organizationId, orgId), eq(users.isActive, true)));
+        const memberIds = members.map((m) => m.id);
+
+        const records = memberIds.length
+            ? await db.select({ userId: trainingRecords.userId, expiresAt: trainingRecords.expiresAt })
+                .from(trainingRecords).where(eq(trainingRecords.organizationId, orgId))
+            : [];
+
+        const planDocs = await db.select({ id: planDocuments.id, currentVersionId: planDocuments.currentVersionId })
+            .from(planDocuments)
+            .where(and(eq(planDocuments.organizationId, orgId), eq(planDocuments.kind, 'WVPP')));
+
+        const currentVersionIds = planDocs.map((d) => d.currentVersionId).filter(Boolean) as string[];
+        const acknowledgements = currentVersionIds.length
+            ? await db.select({ userId: planAcknowledgements.userId }).from(planAcknowledgements)
+                .where(and(
+                    eq(planAcknowledgements.organizationId, orgId),
+                    inArray(planAcknowledgements.planDocumentVersionId, currentVersionIds),
+                ))
+            : [];
+
+        const openQuestions = await db.select({ id: companyQuestions.id }).from(companyQuestions)
+            .where(and(eq(companyQuestions.organizationId, orgId), eq(companyQuestions.status, 'OPEN')));
+
+        const [config] = await db.select({ id: organizationCourseConfig.id })
+            .from(organizationCourseConfig)
+            .where(eq(organizationCourseConfig.organizationId, orgId)).limit(1);
+
+        const headcount = Math.max(memberIds.length, 1);
+        const trained = new Set(records.map((r) => r.userId)).size;
+        const acknowledged = new Set(acknowledgements.map((a) => a.userId)).size;
+        const now = new Date();
+        const expiringSoon = records.filter((r) => r.expiresAt && r.expiresAt > now
+            && r.expiresAt.getTime() - now.getTime() < 60 * 24 * 3600 * 1000).length;
+        const expired = records.filter((r) => r.expiresAt && r.expiresAt <= now).length;
+
+        const factors = [
+            { key: 'training_completion', label: 'Employees with a completed training record', weight: 40, ratio: trained / headcount },
+            { key: 'plan_acknowledgement', label: 'Employees who signed off on the current written plan', weight: 30, ratio: currentVersionIds.length ? acknowledged / headcount : 0 },
+            { key: 'plan_uploaded', label: 'A current Workplace Violence Prevention Plan is on file', weight: 15, ratio: currentVersionIds.length ? 1 : 0 },
+            { key: 'site_details', label: 'Site-specific reporting and evacuation details supplied', weight: 10, ratio: config ? 1 : 0 },
+            { key: 'open_questions', label: 'Employee questions answered', weight: 5, ratio: openQuestions.length === 0 ? 1 : 0 },
+        ].map((factor) => ({
+            ...factor,
+            ratio: Math.min(1, Math.max(0, factor.ratio)),
+            points: Math.round(factor.weight * Math.min(1, Math.max(0, factor.ratio))),
+        }));
+
+        const score = factors.reduce((total, factor) => total + factor.points, 0);
+
+        // Signals that a physical-security consultation is genuinely warranted,
+        // rather than a banner shown to everyone.
+        const consultationSignals: string[] = [];
+        if (expired > 0) consultationSignals.push(`${expired} training record${expired === 1 ? '' : 's'} already expired`);
+        if (!currentVersionIds.length) consultationSignals.push('No written plan on file');
+        if (!config) consultationSignals.push('No site-specific evacuation or reporting details recorded');
+        if (headcount >= 50) consultationSignals.push(`${headcount} active employees across your locations`);
+
+        res.json({
+            score,
+            band: score >= 85 ? 'good' : score >= 60 ? 'attention' : 'critical',
+            headcount: memberIds.length,
+            trained,
+            acknowledged,
+            expiringSoon,
+            expired,
+            openQuestions: openQuestions.length,
+            factors,
+            consultationSignals,
+        });
+    } catch (error) {
+        console.error('Compliance health error:', error);
+        res.status(500).json({ message: 'Internal server error' });
+    }
+};
+
+/** Questions still awaiting the employer's designated responder. */
+export const openQuestionQueue = async (req: AuthRequest, res: Response) => {
+    const actor = req.user;
+    if (!actor?.organizationId) return res.status(404).json({ message: 'No organization for this account' });
+
+    try {
+        const rows = await db.select({
+            id: companyQuestions.id,
+            question: companyQuestions.question,
+            status: companyQuestions.status,
+            response: companyQuestions.response,
+            askedAt: companyQuestions.askedAt,
+            respondedAt: companyQuestions.respondedAt,
+            learnerName: users.fullName,
+            learnerJobTitle: users.jobTitle,
+            courseTitle: courses.title,
+            courseId: courses.id,
+        }).from(companyQuestions)
+            .innerJoin(users, eq(companyQuestions.userId, users.id))
+            .innerJoin(courses, eq(companyQuestions.courseId, courses.id))
+            .where(eq(companyQuestions.organizationId, actor.organizationId))
+            .orderBy(desc(companyQuestions.askedAt));
+
+        res.json({
+            questions: rows,
+            openCount: rows.filter((row) => row.status === 'OPEN').length,
+        });
+    } catch (error) {
+        console.error('Question queue error:', error);
+        res.status(500).json({ message: 'Internal server error' });
+    }
 };

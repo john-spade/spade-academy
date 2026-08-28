@@ -1,7 +1,10 @@
-import { pgTable, text, timestamp, boolean, uuid, integer, pgEnum, jsonb, unique } from 'drizzle-orm/pg-core';
+import { pgTable, text, timestamp, boolean, uuid, integer, pgEnum, jsonb, unique, index } from 'drizzle-orm/pg-core';
 import { relations } from 'drizzle-orm';
 
-export const roleEnum = pgEnum('role', ['ADMIN', 'GUARD']);
+// Platform role. EMPLOYEE is the default for every learner: Verge is an
+// employee-first compliance platform, not a security-guard product. GUARD is
+// retained only so existing rows keep validating; treat it as EMPLOYEE.
+export const roleEnum = pgEnum('role', ['ADMIN', 'EMPLOYEE', 'GUARD']);
 export const questionTypeEnum = pgEnum('question_type', ['MULTIPLE_CHOICE', 'TRUE_OR_FALSE']);
 
 // Account types drive onboarding: PERSONAL is self-service learner signup,
@@ -14,6 +17,15 @@ export const membershipStatusEnum = pgEnum('membership_status', ['INVITED', 'ACT
 export const enrollmentSourceEnum = pgEnum('enrollment_source', ['PERSONAL', 'CORPORATE']);
 export const enrollmentStatusEnum = pgEnum('enrollment_status', ['ACTIVE', 'COMPLETED', 'WITHDRAWN']);
 
+// California requires training in a language the employee understands.
+export const localeEnum = pgEnum('locale', ['en', 'es', 'zh', 'tl', 'vi', 'ko']);
+
+// A plan document is the employer's own written material (the SB 553 Workplace
+// Violence Prevention Plan). Employees must review and sign off before training.
+export const planDocumentKindEnum = pgEnum('plan_document_kind', ['WVPP', 'EMERGENCY_PROCEDURES', 'REPORTING_POLICY', 'OTHER']);
+export const inviteStatusEnum = pgEnum('invite_status', ['PENDING', 'ACCEPTED', 'REVOKED', 'EXPIRED']);
+export const questionStatusEnum = pgEnum('question_status', ['OPEN', 'ANSWERED', 'CLOSED']);
+
 export const users = pgTable('users', {
     id: uuid('id').primaryKey().defaultRandom(),
     employeeId: text('employee_id').unique(),
@@ -22,12 +34,18 @@ export const users = pgTable('users', {
     jobTitle: text('job_title'),
     phoneNumber: text('phone_number'),
     password: text('password').notNull(),
-    role: roleEnum('role').default('GUARD').notNull(),
+    role: roleEnum('role').default('EMPLOYEE').notNull(),
     // Onboarding discriminator: PERSONAL self-service vs CORPORATE org member
     accountType: accountTypeEnum('account_type').default('PERSONAL').notNull(),
     organizationId: uuid('organization_id').references(() => organizations.id),
     memberRole: memberRoleEnum('member_role'),
+    // Language the learner receives content in. Falls back to the org default.
+    locale: localeEnum('locale').default('en').notNull(),
+    // Set when an account was created by an invite and still holds a temporary
+    // credential. Blocks everything except the password-set endpoint.
+    mustChangePassword: boolean('must_change_password').default(false).notNull(),
     isActive: boolean('is_active').default(true).notNull(),
+    lastLoginAt: timestamp('last_login_at'),
     createdAt: timestamp('created_at').defaultNow().notNull(),
 });
 
@@ -46,6 +64,9 @@ export const organizations = pgTable('organizations', {
     renewalMonths: integer('renewal_months').default(12).notNull(),
     status: orgStatusEnum('status').default('REQUESTED').notNull(),
     billingEmail: text('billing_email'),
+    // Seat accounting. Roster upload and invites are refused past the limit.
+    seatsPurchased: integer('seats_purchased').default(0).notNull(),
+    defaultLocale: localeEnum('default_locale').default('en').notNull(),
     createdAt: timestamp('created_at').defaultNow().notNull(),
     updatedAt: timestamp('updated_at').defaultNow().notNull(),
 });
@@ -62,7 +83,36 @@ export const organizationMembers = pgTable('organization_members', {
     joinedAt: timestamp('joined_at'),
 }, (table) => ({
     unq: unique().on(table.organizationId, table.userId),
+    orgIdx: index('org_members_org_idx').on(table.organizationId),
 }));
+
+// Single-use invitation. The token is stored hashed, never in plaintext, so a
+// database read cannot be replayed into an account takeover.
+export const invites = pgTable('invites', {
+    id: uuid('id').primaryKey().defaultRandom(),
+    organizationId: uuid('organization_id').references(() => organizations.id).notNull(),
+    userId: uuid('user_id').references(() => users.id).notNull(),
+    email: text('email').notNull(),
+    tokenHash: text('token_hash').notNull().unique(),
+    memberRole: memberRoleEnum('member_role').notNull(),
+    status: inviteStatusEnum('status').default('PENDING').notNull(),
+    invitedByUserId: uuid('invited_by_user_id').references(() => users.id),
+    expiresAt: timestamp('expires_at').notNull(),
+    acceptedAt: timestamp('accepted_at'),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+}, (table) => ({
+    orgIdx: index('invites_org_idx').on(table.organizationId),
+}));
+
+// Password reset, same hashed single-use pattern as invites.
+export const passwordResets = pgTable('password_resets', {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: uuid('user_id').references(() => users.id).notNull(),
+    tokenHash: text('token_hash').notNull().unique(),
+    expiresAt: timestamp('expires_at').notNull(),
+    usedAt: timestamp('used_at'),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+});
 
 export const courses = pgTable('courses', {
     id: uuid('id').primaryKey().defaultRandom(),
@@ -76,13 +126,88 @@ export const courses = pgTable('courses', {
     trainingSummary: text('training_summary'),
     trainingFacilitatorName: text('training_facilitator_name'),
     trainingFacilitatorQualifications: text('training_facilitator_qualifications'),
+    // Fallback contact details, used only when an organization has not supplied
+    // its own through organizationCourseConfig.
     companyContactName: text('company_contact_name'),
     companyContactTitle: text('company_contact_title'),
     companyContactMethod: text('company_contact_method'),
+    // A course may require the employer's written plan to be signed off first.
+    requiresPlanAcknowledgement: boolean('requires_plan_acknowledgement').default(false).notNull(),
     isPublished: boolean('is_published').default(false).notNull(),
     order: integer('order').notNull(),
     createdAt: timestamp('created_at').defaultNow().notNull(),
 });
+
+// Per-organization content injection: the "Part B" of the hybrid content engine.
+// Each employer supplies its own contacts, evacuation routes, and site notes,
+// which the course player renders alongside the shared core modules.
+export const organizationCourseConfig = pgTable('organization_course_config', {
+    id: uuid('id').primaryKey().defaultRandom(),
+    organizationId: uuid('organization_id').references(() => organizations.id).notNull(),
+    courseId: uuid('course_id').references(() => courses.id).notNull(),
+    companyContactName: text('company_contact_name'),
+    companyContactTitle: text('company_contact_title'),
+    companyContactMethod: text('company_contact_method'),
+    evacuationRoutes: text('evacuation_routes'),
+    reportingProcedure: text('reporting_procedure'),
+    emergencyNumbers: text('emergency_numbers'),
+    siteNotes: text('site_notes'),
+    updatedByUserId: uuid('updated_by_user_id').references(() => users.id),
+    updatedAt: timestamp('updated_at').defaultNow().notNull(),
+}, (table) => ({
+    unq: unique().on(table.organizationId, table.courseId),
+}));
+
+// The employer's written plan. The document row is the stable identity; every
+// edit creates a new version rather than overwriting, so an auditor can be told
+// exactly which text an employee reviewed on a given date.
+export const planDocuments = pgTable('plan_documents', {
+    id: uuid('id').primaryKey().defaultRandom(),
+    organizationId: uuid('organization_id').references(() => organizations.id).notNull(),
+    kind: planDocumentKindEnum('kind').default('WVPP').notNull(),
+    title: text('title').notNull(),
+    currentVersionId: uuid('current_version_id'),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+}, (table) => ({
+    orgIdx: index('plan_documents_org_idx').on(table.organizationId),
+}));
+
+// Immutable. Never updated after insert — a correction is a new version.
+export const planDocumentVersions = pgTable('plan_document_versions', {
+    id: uuid('id').primaryKey().defaultRandom(),
+    planDocumentId: uuid('plan_document_id').references(() => planDocuments.id).notNull(),
+    versionNumber: integer('version_number').notNull(),
+    versionLabel: text('version_label'),
+    fileUrl: text('file_url'),
+    fileName: text('file_name'),
+    fileSize: integer('file_size'),
+    contentText: text('content_text'),
+    checksum: text('checksum'),
+    uploadedByUserId: uuid('uploaded_by_user_id').references(() => users.id),
+    // Cal/OSHA keeps written plans for five years; records for one.
+    retainUntil: timestamp('retain_until'),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+}, (table) => ({
+    unq: unique().on(table.planDocumentId, table.versionNumber),
+}));
+
+// The digital sign-off. One row per employee per plan version — proof that this
+// person reviewed this exact text before the course modules unlocked.
+export const planAcknowledgements = pgTable('plan_acknowledgements', {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: uuid('user_id').references(() => users.id).notNull(),
+    planDocumentVersionId: uuid('plan_document_version_id').references(() => planDocumentVersions.id).notNull(),
+    organizationId: uuid('organization_id').references(() => organizations.id).notNull(),
+    // Evidence that the document was actually opened and scrolled, not skipped.
+    scrolledToEnd: boolean('scrolled_to_end').default(false).notNull(),
+    secondsOnDocument: integer('seconds_on_document').default(0).notNull(),
+    typedFullName: text('typed_full_name').notNull(),
+    ipAddress: text('ip_address'),
+    userAgent: text('user_agent'),
+    acknowledgedAt: timestamp('acknowledged_at').defaultNow().notNull(),
+}, (table) => ({
+    unq: unique().on(table.userId, table.planDocumentVersionId),
+}));
 
 export const modules = pgTable('modules', {
     id: uuid('id').primaryKey().defaultRandom(),
@@ -90,7 +215,11 @@ export const modules = pgTable('modules', {
     title: text('title').notNull(),
     description: text('description'),
     video: text('video'),
+    // Authoritative runtime in seconds. Server-side completion compares against
+    // this, so a client cannot simply declare a module finished.
     duration: integer('duration').default(0).notNull(),
+    // Localized alternates: { es: { video, captions }, ... }
+    localizedAssets: jsonb('localized_assets').$type<Record<string, { video?: string; captions?: string }>>().default({}).notNull(),
     order: integer('order').notNull(),
 });
 
@@ -98,6 +227,7 @@ export const quizzes = pgTable('quizzes', {
     id: uuid('id').primaryKey().defaultRandom(),
     moduleId: uuid('module_id').references(() => modules.id).notNull().unique(),
     passMark: integer('pass_mark').default(70).notNull(),
+    maxAttempts: integer('max_attempts').default(5).notNull(),
 });
 
 export const questions = pgTable('questions', {
@@ -117,19 +247,24 @@ export const quizAttempts = pgTable('quiz_attempts', {
     passed: boolean('passed').notNull(),
     answers: jsonb('answers').notNull(),
     attemptedAt: timestamp('attempted_at').defaultNow().notNull(),
-});
+}, (table) => ({
+    userQuizIdx: index('quiz_attempts_user_quiz_idx').on(table.userId, table.quizId),
+}));
 
+// cycleKey scopes a certificate to one annual training cycle, so recertifying
+// issues a new certificate instead of overwriting last year's evidence.
 export const certificates = pgTable('certificates', {
     id: uuid('id').primaryKey().defaultRandom(),
     userId: uuid('user_id').references(() => users.id).notNull(),
     courseId: uuid('course_id').references(() => courses.id).notNull(),
+    cycleKey: text('cycle_key').default('initial').notNull(),
     issuedAt: timestamp('issued_at').defaultNow().notNull(),
+    expiresAt: timestamp('expires_at'),
     certCode: text('cert_code').notNull().unique(),
     imageUrl: text('image_url'),
 }, (table) => ({
-    unq: unique().on(table.userId, table.courseId),
+    unq: unique().on(table.userId, table.courseId, table.cycleKey),
 }));
-
 
 export const userModuleProgress = pgTable('user_module_progress', {
     id: uuid('id').primaryKey().defaultRandom(),
@@ -137,6 +272,13 @@ export const userModuleProgress = pgTable('user_module_progress', {
     moduleId: uuid('module_id').references(() => modules.id).notNull(),
     videoWatched: boolean('video_watched').default(false).notNull(),
     lastPosition: integer('last_position').default(0).notNull(),
+    // Monotonic count of seconds actually reported watched. Completion requires
+    // this to approach the module's declared duration.
+    watchedSeconds: integer('watched_seconds').default(0).notNull(),
+    // Wall-clock time between the first and latest heartbeat, used to reject
+    // progress that arrives faster than real time.
+    firstSeenAt: timestamp('first_seen_at').defaultNow().notNull(),
+    completedAt: timestamp('completed_at'),
     updatedAt: timestamp('updated_at').defaultNow().notNull(),
 }, (table) => ({
     unq: unique().on(table.userId, table.moduleId),
@@ -165,17 +307,33 @@ export const userLessonProgress = pgTable('user_lesson_progress', {
 
 // Company interaction is not a quiz result. It records a learner's opportunity
 // to ask a question and the response from the employer's knowledgeable person.
+// organizationId is denormalized so routing and tenant scoping never need a join.
 export const companyQuestions = pgTable('company_questions', {
     id: uuid('id').primaryKey().defaultRandom(),
     courseId: uuid('course_id').references(() => courses.id).notNull(),
     userId: uuid('user_id').references(() => users.id).notNull(),
+    organizationId: uuid('organization_id').references(() => organizations.id),
     question: text('question').notNull(),
-    status: text('status').default('OPEN').notNull(),
+    status: questionStatusEnum('status').default('OPEN').notNull(),
     response: text('response'),
     respondedByUserId: uuid('responded_by_user_id').references(() => users.id),
     askedAt: timestamp('asked_at').defaultNow().notNull(),
     respondedAt: timestamp('responded_at'),
-});
+}, (table) => ({
+    orgIdx: index('company_questions_org_idx').on(table.organizationId),
+}));
+
+// SB 553 interactivity is satisfied by the *opportunity* to ask, not only by
+// questions actually asked. This records that the Q&A route was presented.
+export const interactionOffers = pgTable('interaction_offers', {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: uuid('user_id').references(() => users.id).notNull(),
+    courseId: uuid('course_id').references(() => courses.id).notNull(),
+    moduleId: uuid('module_id').references(() => modules.id),
+    offeredAt: timestamp('offered_at').defaultNow().notNull(),
+}, (table) => ({
+    userCourseIdx: index('interaction_offers_user_course_idx').on(table.userId, table.courseId),
+}));
 
 // Never overwrite a completion: it is the exportable training record for a
 // particular completion period, including the course/plan version used.
@@ -183,12 +341,22 @@ export const trainingRecords = pgTable('training_records', {
     id: uuid('id').primaryKey().defaultRandom(),
     userId: uuid('user_id').references(() => users.id).notNull(),
     courseId: uuid('course_id').references(() => courses.id).notNull(),
+    organizationId: uuid('organization_id').references(() => organizations.id),
     courseTitle: text('course_title').notNull(),
     planVersion: text('plan_version'),
+    // Which exact written plan this employee signed off on, if any.
+    planDocumentVersionId: uuid('plan_document_version_id').references(() => planDocumentVersions.id),
+    cycleKey: text('cycle_key').default('initial').notNull(),
     completedAt: timestamp('completed_at').defaultNow().notNull(),
     expiresAt: timestamp('expires_at'),
+    // Cal/OSHA retention floor for training records is one year; keep longer.
+    retainUntil: timestamp('retain_until'),
     contentSnapshot: jsonb('content_snapshot').notNull(),
-});
+}, (table) => ({
+    // Idempotency: regenerating a certificate must not append a duplicate record.
+    unq: unique().on(table.userId, table.courseId, table.cycleKey),
+    orgIdx: index('training_records_org_idx').on(table.organizationId),
+}));
 
 // Personal self-service enrollment OR corporate assignment. A learner can have
 // one enrollment per course; source distinguishes how they got in.
@@ -198,6 +366,9 @@ export const enrollments = pgTable('enrollments', {
     courseId: uuid('course_id').references(() => courses.id).notNull(),
     source: enrollmentSourceEnum('source').default('PERSONAL').notNull(),
     status: enrollmentStatusEnum('status').default('ACTIVE').notNull(),
+    // Identifies the annual training cycle this enrollment belongs to.
+    cycleKey: text('cycle_key').default('initial').notNull(),
+    dueAt: timestamp('due_at'),
     enrolledAt: timestamp('enrolled_at').defaultNow().notNull(),
     completedAt: timestamp('completed_at'),
 }, (table) => ({
@@ -213,6 +384,21 @@ export const notifications = pgTable('notifications', {
     createdAt: timestamp('created_at').defaultNow().notNull(),
 });
 
+// Who did what, to which record, when. Required to defend an export.
+export const auditLog = pgTable('audit_log', {
+    id: uuid('id').primaryKey().defaultRandom(),
+    actorUserId: uuid('actor_user_id').references(() => users.id),
+    organizationId: uuid('organization_id').references(() => organizations.id),
+    action: text('action').notNull(),
+    entityType: text('entity_type'),
+    entityId: text('entity_id'),
+    detail: jsonb('detail'),
+    ipAddress: text('ip_address'),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+}, (table) => ({
+    orgIdx: index('audit_log_org_idx').on(table.organizationId),
+}));
+
 // Relations
 export const usersRelations = relations(users, ({ one, many }) => ({
     quizAttempts: many(quizAttempts),
@@ -223,6 +409,7 @@ export const usersRelations = relations(users, ({ one, many }) => ({
     companyQuestions: many(companyQuestions),
     trainingRecords: many(trainingRecords),
     enrollments: many(enrollments),
+    acknowledgements: many(planAcknowledgements),
     organization: one(organizations, { fields: [users.organizationId], references: [organizations.id] }),
     memberships: many(organizationMembers),
     invitedMembers: many(organizationMembers, { relationName: 'invitedMembers' }),
@@ -230,12 +417,41 @@ export const usersRelations = relations(users, ({ one, many }) => ({
 
 export const organizationsRelations = relations(organizations, ({ many }) => ({
     members: many(organizationMembers),
+    planDocuments: many(planDocuments),
+    courseConfigs: many(organizationCourseConfig),
+    invites: many(invites),
 }));
 
 export const organizationMembersRelations = relations(organizationMembers, ({ one }) => ({
     organization: one(organizations, { fields: [organizationMembers.organizationId], references: [organizations.id] }),
     user: one(users, { fields: [organizationMembers.userId], references: [users.id] }),
     inviter: one(users, { fields: [organizationMembers.invitedByUserId], references: [users.id], relationName: 'invitedMembers' }),
+}));
+
+export const invitesRelations = relations(invites, ({ one }) => ({
+    organization: one(organizations, { fields: [invites.organizationId], references: [organizations.id] }),
+    user: one(users, { fields: [invites.userId], references: [users.id] }),
+}));
+
+export const planDocumentsRelations = relations(planDocuments, ({ one, many }) => ({
+    organization: one(organizations, { fields: [planDocuments.organizationId], references: [organizations.id] }),
+    versions: many(planDocumentVersions),
+}));
+
+export const planDocumentVersionsRelations = relations(planDocumentVersions, ({ one, many }) => ({
+    document: one(planDocuments, { fields: [planDocumentVersions.planDocumentId], references: [planDocuments.id] }),
+    acknowledgements: many(planAcknowledgements),
+}));
+
+export const planAcknowledgementsRelations = relations(planAcknowledgements, ({ one }) => ({
+    user: one(users, { fields: [planAcknowledgements.userId], references: [users.id] }),
+    version: one(planDocumentVersions, { fields: [planAcknowledgements.planDocumentVersionId], references: [planDocumentVersions.id] }),
+    organization: one(organizations, { fields: [planAcknowledgements.organizationId], references: [organizations.id] }),
+}));
+
+export const organizationCourseConfigRelations = relations(organizationCourseConfig, ({ one }) => ({
+    organization: one(organizations, { fields: [organizationCourseConfig.organizationId], references: [organizations.id] }),
+    course: one(courses, { fields: [organizationCourseConfig.courseId], references: [courses.id] }),
 }));
 
 export const enrollmentsRelations = relations(enrollments, ({ one }) => ({
@@ -248,6 +464,7 @@ export const coursesRelations = relations(courses, ({ many }) => ({
     certificates: many(certificates),
     companyQuestions: many(companyQuestions),
     trainingRecords: many(trainingRecords),
+    orgConfigs: many(organizationCourseConfig),
 }));
 
 export const modulesRelations = relations(modules, ({ one, many }) => ({
@@ -268,12 +485,14 @@ export const userLessonProgressRelations = relations(userLessonProgress, ({ one 
 export const companyQuestionsRelations = relations(companyQuestions, ({ one }) => ({
     course: one(courses, { fields: [companyQuestions.courseId], references: [courses.id] }),
     user: one(users, { fields: [companyQuestions.userId], references: [users.id] }),
+    organization: one(organizations, { fields: [companyQuestions.organizationId], references: [organizations.id] }),
     responder: one(users, { fields: [companyQuestions.respondedByUserId], references: [users.id] }),
 }));
 
 export const trainingRecordsRelations = relations(trainingRecords, ({ one }) => ({
     course: one(courses, { fields: [trainingRecords.courseId], references: [courses.id] }),
     user: one(users, { fields: [trainingRecords.userId], references: [users.id] }),
+    organization: one(organizations, { fields: [trainingRecords.organizationId], references: [organizations.id] }),
 }));
 
 export const quizzesRelations = relations(quizzes, ({ one, many }) => ({
@@ -303,4 +522,9 @@ export const notificationsRelations = relations(notifications, ({ one }) => ({
 export const userModuleProgressRelations = relations(userModuleProgress, ({ one }) => ({
     user: one(users, { fields: [userModuleProgress.userId], references: [users.id] }),
     module: one(modules, { fields: [userModuleProgress.moduleId], references: [modules.id] }),
+}));
+
+export const auditLogRelations = relations(auditLog, ({ one }) => ({
+    actor: one(users, { fields: [auditLog.actorUserId], references: [users.id] }),
+    organization: one(organizations, { fields: [auditLog.organizationId], references: [organizations.id] }),
 }));

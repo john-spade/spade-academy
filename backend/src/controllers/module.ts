@@ -1,10 +1,23 @@
 import { db } from '../db/index.js';
-import { modules, lessons, quizzes, questions, quizAttempts, users, notifications, userModuleProgress, userLessonProgress } from '../db/schema.js';
+import { modules, lessons, quizzes, questions, quizAttempts, enrollments, notifications, userModuleProgress, userLessonProgress } from '../db/schema.js';
 import { deleteFileFromUrl } from '../utils/file.js';
 import { eq, count, sql, and, inArray } from 'drizzle-orm';
 import type { Response } from 'express';
 import type { AuthRequest } from '../middleware/auth.js';
 import { checkAndGenerateCertificate } from './progress.js';
+
+/**
+ * Progress may only be recorded against a course the learner is actually
+ * assigned. Without this, any signed-in account could drive progress through
+ * any course, including unpublished ones.
+ */
+const isEnrolled = async (userId: string, courseId: string) => {
+    const [row] = await db.select({ status: enrollments.status })
+        .from(enrollments)
+        .where(and(eq(enrollments.userId, userId), eq(enrollments.courseId, courseId)))
+        .limit(1);
+    return Boolean(row && row.status !== 'WITHDRAWN');
+};
 
 export const getModulesByCourse = async (req: AuthRequest, res: Response) => {
     const courseId = req.params.courseId as string;
@@ -102,6 +115,14 @@ export const completeLesson = async (req: AuthRequest, res: Response) => {
     if (!userId) return res.status(401).json({ message: 'Unauthorized' });
     const [lesson] = await db.select().from(lessons).where(eq(lessons.id, lessonId)).limit(1);
     if (!lesson) return res.status(404).json({ message: 'Lesson not found' });
+
+    const [parentModule] = await db.select({ courseId: modules.courseId })
+        .from(modules).where(eq(modules.id, lesson.moduleId)).limit(1);
+    if (!parentModule) return res.status(404).json({ message: 'Module not found' });
+    if (req.user?.role !== 'ADMIN' && !(await isEnrolled(userId, parentModule.courseId))) {
+        return res.status(403).json({ message: 'You are not enrolled in this course.' });
+    }
+
     const ordered = await db.select().from(lessons).where(eq(lessons.moduleId, lesson.moduleId)).orderBy(lessons.order);
     const previousIds = ordered.filter(item => item.order < lesson.order).map(item => item.id);
     if (previousIds.length) {
@@ -110,6 +131,10 @@ export const completeLesson = async (req: AuthRequest, res: Response) => {
         if (completed.length !== previousIds.length) return res.status(403).json({ message: 'Complete the previous lesson first' });
     }
     await db.insert(userLessonProgress).values({ userId, lessonId }).onConflictDoNothing();
+
+    await checkAndGenerateCertificate(userId, parentModule.courseId)
+        .catch((error: Error) => console.log('[CertCheck] not ready:', error.message));
+
     res.json({ message: 'Lesson completed' });
 };
 
@@ -165,16 +190,17 @@ export const createModule = async (req: AuthRequest, res: Response) => {
             return createdModule;
         });
 
-        // NOTIFY ALL GUARDS
+        // Tell the people actually enrolled in this course, not every account.
         if (newModule) {
-            const allGuards = await db.select({ id: users.id }).from(users).where(eq(users.role, 'GUARD'));
-            if (allGuards.length > 0) {
-                const notificationsToInsert = allGuards.map(guard => ({
-                    userId: guard.id,
-                    title: 'New Module Available',
-                    message: `A new module "${newModule.title}" has been added.`,
-                }));
-                await db.insert(notifications).values(notificationsToInsert);
+            const enrolled = await db.select({ userId: enrollments.userId })
+                .from(enrollments)
+                .where(and(eq(enrollments.courseId, courseId), eq(enrollments.status, 'ACTIVE')));
+            if (enrolled.length > 0) {
+                await db.insert(notifications).values(enrolled.map((row) => ({
+                    userId: row.userId,
+                    title: 'New section added to your training',
+                    message: `"${newModule.title}" was added to a course you are assigned.`,
+                })));
             }
         }
 
@@ -309,6 +335,10 @@ export const submitModuleQuiz = async (req: AuthRequest, res: Response) => {
             .limit(1);
         if (!module) return res.status(404).json({ message: 'Module not found.' });
 
+        if (req.user?.role !== 'ADMIN' && !(await isEnrolled(userId, module.courseId))) {
+            return res.status(403).json({ message: 'You are not enrolled in this course.' });
+        }
+
         // A module assessment is only available after its ordered lesson flow is complete.
         const moduleLessons = await db.select({ id: lessons.id }).from(lessons)
             .where(eq(lessons.moduleId, moduleId));
@@ -380,9 +410,9 @@ export const submitModuleQuiz = async (req: AuthRequest, res: Response) => {
                 .where(and(eq(quizAttempts.userId, userId), eq(quizAttempts.quizId, quiz.id)));
             
             const attemptsCount = Number(totalAttemptsResult?.value || 0);
-            console.log(`[Quiz] Guard ${userId} failed attempt #${attemptsCount} for quiz ${quiz.id}`);
+            console.log(`[Quiz] user ${userId} failed attempt #${attemptsCount} of ${quiz.maxAttempts} for quiz ${quiz.id}`);
 
-            if (attemptsCount >= 5) {
+            if (attemptsCount >= quiz.maxAttempts) {
                 console.log(`[Quiz] 5 STRIKES REACHED. Wiping course progress for user ${userId}`);
                 wasReset = true;
                 
@@ -417,50 +447,21 @@ export const submitModuleQuiz = async (req: AuthRequest, res: Response) => {
                     await db.insert(notifications).values({
                         userId,
                         title: 'Training Reset',
-                        message: 'You have exceeded the maximum of 5 attempts. Your progress for this course has been reset. Please start again from Module 1.',
+                        message: `You reached the maximum of ${quiz.maxAttempts} attempts. Your progress for this course has been reset — start again from the first module.`,
                     });
                 }
             }
         }
 
         if (hasPassed) {
-            // 2.a MARK VIDEO AS WATCHED (Failsafe for Certificate/Progress)
-            // If they passed the quiz, they are done with the module.
-            await db.insert(userModuleProgress).values({
-                userId,
-                moduleId: moduleId,
-                videoWatched: true,
-                lastPosition: 0,
-            }).onConflictDoUpdate({
-                target: [userModuleProgress.userId, userModuleProgress.moduleId],
-                set: { videoWatched: true }
-            });
-
-            // Check if user is a GUARD
-            const [user] = await db.select({ fullName: users.fullName, role: users.role }).from(users).where(eq(users.id, userId));
-            if (user && user.role === 'GUARD') {
-                const [module] = await db.select({ title: modules.title, courseId: modules.courseId }).from(modules).where(eq(modules.id, moduleId));
-                const moduleTitle = module?.title || 'a module';
-
-                const allAdmins = await db.select({ id: users.id }).from(users).where(eq(users.role, 'ADMIN'));
-                if (allAdmins.length > 0) {
-                    const notificationsToInsert = allAdmins.map(admin => ({
-                        userId: admin.id,
-                        title: 'Module Completed',
-                        message: `Guard ${user.fullName} completely finished learning module "${moduleTitle}".`,
-                    }));
-                    await db.insert(notifications).values(notificationsToInsert);
-                }
-
-                // TRIGGER CERTIFICATE CHECK
-                if (module?.courseId) {
-                    console.log(`[Quiz] Triggering Cert Check for User ${userId}, Course ${module.courseId}`);
-                    try {
-                        await checkAndGenerateCertificate(userId, module.courseId);
-                    } catch (e) {
-                        console.error('[Quiz] Cert generation check deferred/failed:', e);
-                    }
-                }
+            // Passing the assessment does NOT stand in for watching the video.
+            // The previous build set videoWatched here, which let a learner skip
+            // the content entirely and still earn a certificate.
+            try {
+                await checkAndGenerateCertificate(userId, module.courseId);
+            } catch (certError) {
+                // Not yet eligible is the normal case, not a failure.
+                console.log('[Quiz] certificate not ready:', (certError as Error).message);
             }
         }
 

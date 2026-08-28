@@ -1,24 +1,13 @@
 import { Router } from 'express';
-import path from 'path';
-import { fileURLToPath } from 'url';
 import { getMyCertificates, verifyCertificate, getAllCertificates } from '../controllers/certificate.js';
-import { authMiddleware, roleMiddleware } from '../middleware/auth.js';
-
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
+import { authMiddleware, requirePasswordSet } from '../middleware/auth.js';
 
 const router = Router();
 
-router.get('/my', authMiddleware, roleMiddleware(['GUARD']), getMyCertificates);
-router.get('/all', authMiddleware, roleMiddleware(['ADMIN']), getAllCertificates);
+// Public: reached from the QR code printed on every certificate.
 router.get('/verify/:code', verifyCertificate);
 
-
-router.get('/debug-template', async (req, res) => {
-    const sharp = (await import('sharp')).default;
-    const templatePath = path.join(__dirname, '../../public/templates/certificate.png');
-    const meta = await sharp(templatePath).metadata();
-    res.json({ width: meta.width, height: meta.height });
-});
+router.get('/my', authMiddleware, requirePasswordSet, getMyCertificates);
+router.get('/all', authMiddleware, requirePasswordSet, getAllCertificates);
 
 export default router;

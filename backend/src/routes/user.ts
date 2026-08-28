@@ -1,12 +1,13 @@
 import { Router } from 'express';
 import { getUsers, createUser, updateUser, deleteUser } from '../controllers/user.js';
-import { authMiddleware, roleMiddleware } from '../middleware/auth.js';
+import { authMiddleware, requirePasswordSet, platformAdminOnly } from '../middleware/auth.js';
 
 const router = Router();
+router.use(authMiddleware, requirePasswordSet, platformAdminOnly);
 
-router.get('/', authMiddleware, roleMiddleware(['ADMIN']), getUsers);
-router.post('/', authMiddleware, roleMiddleware(['ADMIN']), createUser);
-router.patch('/:id', authMiddleware, roleMiddleware(['ADMIN']), updateUser);
-router.delete('/:id', authMiddleware, roleMiddleware(['ADMIN']), deleteUser);
+router.get('/', getUsers);
+router.post('/', createUser);
+router.patch('/:id', updateUser);
+router.delete('/:id', deleteUser);
 
 export default router;

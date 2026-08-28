@@ -87,9 +87,22 @@ export const getQuizAttemptDetails = async (req: AuthRequest, res: Response) => 
             .from(questions)
             .where(eq(questions.quizId, attemptDetails.quiz.id));
 
+        // A review screen shows which answer was right only once the learner
+        // has passed. While attempts remain, revealing the key would turn the
+        // review into an answer sheet for the next try.
+        const revealAnswers = attemptDetails.attempt.passed || req.user?.role === 'ADMIN';
+        const safeQuestions = quizQuestions.map((question) => ({
+            ...question,
+            answerText: revealAnswers ? question.answerText : null,
+            options: revealAnswers || !Array.isArray(question.options)
+                ? question.options
+                : (question.options as any[]).map((option) => ({ id: option.id, text: option.text })),
+        }));
+
         res.json({
             ...attemptDetails,
-            questions: quizQuestions,
+            revealAnswers,
+            questions: safeQuestions,
         });
 
     } catch (error) {

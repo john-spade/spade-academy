@@ -1,91 +1,54 @@
 import { db } from '../db/index.js';
-import { users, courses, certificates, quizAttempts, quizzes, modules, userModuleProgress } from '../db/schema.js';
-import { eq, and, count, desc, inArray, sql, isNotNull, ne } from 'drizzle-orm';
+import {
+    users, courses, certificates, enrollments, organizations, organizationMembers,
+    trainingRecords, companyQuestions, planDocuments, planDocumentVersions,
+    planAcknowledgements, quizAttempts, notifications,
+} from '../db/schema.js';
+import { eq, and, count, desc, inArray, gte } from 'drizzle-orm';
 import type { Response } from 'express';
 import type { AuthRequest } from '../middleware/auth.js';
+import { courseCompletionState } from './progress.js';
 
-export const getDashboardStats = async (req: AuthRequest, res: Response) => {
+/**
+ * Verge staff overview. Platform-wide by design — this is the operator's own
+ * dashboard, not a customer's.
+ */
+export const getDashboardStats = async (_req: AuthRequest, res: Response) => {
     try {
-        const [totalCertificates] = await db.select({ value: count() }).from(certificates);
-        const [totalGuardsResult] = await db.select({ value: count() }).from(users).where(eq(users.role, 'GUARD'));
-        const [totalCourses] = await db.select({ value: count() }).from(courses);
+        const [[employees], [orgs], [courseCount], [certCount], [recordCount]] = await Promise.all([
+            db.select({ value: count() }).from(users).where(eq(users.isActive, true)),
+            db.select({ value: count() }).from(organizations),
+            db.select({ value: count() }).from(courses).where(eq(courses.isPublished, true)),
+            db.select({ value: count() }).from(certificates),
+            db.select({ value: count() }).from(trainingRecords),
+        ]);
 
-        const guardCount = Number(totalGuardsResult?.value || 0);
+        const recentOrgs = await db.select({
+            id: organizations.id, name: organizations.name, status: organizations.status,
+            employeeCount: organizations.employeeCount, seatsPurchased: organizations.seatsPurchased,
+            createdAt: organizations.createdAt,
+        }).from(organizations).orderBy(desc(organizations.createdAt)).limit(8);
 
-        const [systemModuleStats] = await db.select({
-            totalDuration: sql<number>`SUM(duration)`
-        }).from(modules).where(and(isNotNull(modules.video), ne(modules.video, '')));
+        const recentSignups = await db.select({
+            id: users.id, fullName: users.fullName, email: users.email,
+            accountType: users.accountType, createdAt: users.createdAt,
+        }).from(users).orderBy(desc(users.createdAt)).limit(8);
 
-        const systemDuration = Number(systemModuleStats?.totalDuration || 0);
-        const videoDenominator = systemDuration * guardCount;
-
-        const actualProgress = await db.execute(sql`
-            SELECT SUM(CASE WHEN up.video_watched = true THEN m.duration ELSE LEAST(up.last_position, m.duration) END) as total_watched
-            FROM user_module_progress up
-            JOIN modules m ON up.module_id = m.id
-        `);
-
-        const totalWatched = Number(actualProgress.rows[0]?.total_watched || 0);
-        const videoPercentage = videoDenominator > 0 ? (totalWatched / videoDenominator) * 100 : 0;
-
-        const [systemQuizStats] = await db.select({ value: count() }).from(quizzes);
-        const systemQuizCount = Number(systemQuizStats?.value || 0);
-        const quizDenominator = systemQuizCount * guardCount;
-
-        const uniquePassedPairs = await db.execute(sql`
-            SELECT COUNT(DISTINCT (user_id, quiz_id)) as count
-            FROM quiz_attempts qa
-            JOIN users u ON qa.user_id = u.id
-            WHERE u.role = 'GUARD' AND qa.passed = true
-        `);
-
-        const passedCount = Number(uniquePassedPairs.rows[0]?.count || 0);
-        const quizPercentage = quizDenominator > 0 ? (passedCount / quizDenominator) * 100 : 0;
-
-        const completionRateValue = Math.round((videoPercentage * 0.7) + (quizPercentage * 0.3));
-
-        const recentActivity = await db.select({
-            id: quizAttempts.id,
-            userName: users.fullName,
-            courseTitle: courses.title,
-            score: quizAttempts.score,
-            passed: quizAttempts.passed,
-            attemptedAt: quizAttempts.attemptedAt,
-        })
-            .from(quizAttempts)
-            .innerJoin(users, eq(quizAttempts.userId, users.id))
-            .innerJoin(quizzes, eq(quizAttempts.quizId, quizzes.id))
-            .innerJoin(modules, eq(quizzes.moduleId, modules.id))
-            .innerJoin(courses, eq(modules.courseId, courses.id))
-            .orderBy(desc(quizAttempts.attemptedAt))
-            .limit(5);
-
-        const certificateTrend = await db.execute(sql`
-            WITH RECURSIVE days AS (
-                SELECT CURRENT_DATE - INTERVAL '6 days' as day
-                UNION ALL
-                SELECT day + INTERVAL '1 day'
-                FROM days
-                WHERE day < CURRENT_DATE
-            )
-            SELECT
-                TO_CHAR(days.day, 'Mon DD') as date,
-                COUNT(c.id)::int as count
-            FROM days
-            LEFT JOIN certificates c ON DATE(c.issued_at) = days.day
-            GROUP BY days.day
-            ORDER BY days.day ASC
-        `);
+        const [enrollmentCount] = await db.select({ value: count() }).from(enrollments);
+        const [completedCount] = await db.select({ value: count() }).from(enrollments)
+            .where(eq(enrollments.status, 'COMPLETED'));
 
         res.json({
-            stats: {
-                certificatesIssued: Number(totalCertificates?.value || 0),
-                activeGuards: guardCount,
-                totalCourses: Number(totalCourses?.value || 0),
-                completionRate: `${Math.min(100, completionRateValue)}%`,
-                certificateTrend: certificateTrend.rows
-            },
-            recentActivity
+            activeEmployees: Number(employees?.value ?? 0),
+            organizations: Number(orgs?.value ?? 0),
+            publishedCourses: Number(courseCount?.value ?? 0),
+            certificatesIssued: Number(certCount?.value ?? 0),
+            trainingRecords: Number(recordCount?.value ?? 0),
+            completionRate: Number(enrollmentCount?.value ?? 0) > 0
+                ? Math.round((Number(completedCount?.value ?? 0) / Number(enrollmentCount!.value)) * 100)
+                : 0,
+            recentOrganizations: recentOrgs,
+            recentSignups,
         });
     } catch (error) {
         console.error('Dashboard stats error:', error);
@@ -93,224 +56,273 @@ export const getDashboardStats = async (req: AuthRequest, res: Response) => {
     }
 };
 
-export const getGuardDashboardStats = async (req: AuthRequest, res: Response) => {
+/**
+ * PERSONAL dashboard.
+ *
+ * One employee's own training: what is assigned, what is due, what is done,
+ * and anything blocking them from starting. Corporate members see this too —
+ * it is their learner view, separate from the employer view below.
+ */
+export const getEmployeeDashboardStats = async (req: AuthRequest, res: Response) => {
+    const actor = req.user!;
+
     try {
-        const userId = req.user?.id;
-        if (!userId) {
-            return res.status(401).json({ message: 'Unauthorized' });
-        }
+        const rows = await db.select({
+            enrollmentId: enrollments.id,
+            courseId: courses.id,
+            courseTitle: courses.title,
+            courseDescription: courses.description,
+            thumbnail: courses.thumbnail,
+            status: enrollments.status,
+            source: enrollments.source,
+            dueAt: enrollments.dueAt,
+            cycleKey: enrollments.cycleKey,
+            enrolledAt: enrollments.enrolledAt,
+            requiresAnnualRetraining: courses.requiresAnnualRetraining,
+            requiresPlanAcknowledgement: courses.requiresPlanAcknowledgement,
+        }).from(enrollments)
+            .innerJoin(courses, eq(enrollments.courseId, courses.id))
+            .where(eq(enrollments.userId, actor.id))
+            .orderBy(enrollments.enrolledAt);
 
-        console.log(`[Dashboard] Starting stats fetch for user: ${userId}`);
+        const myCerts = await db.select({
+            courseId: certificates.courseId,
+            certCode: certificates.certCode,
+            issuedAt: certificates.issuedAt,
+            expiresAt: certificates.expiresAt,
+            imageUrl: certificates.imageUrl,
+        }).from(certificates).where(eq(certificates.userId, actor.id));
+        const certByCourse = new Map(myCerts.map((c) => [c.courseId, c]));
 
-        const [totalCoursesResult] = await db.select({ value: count() }).from(courses);
-        const totalCoursesCount = Number(totalCoursesResult?.value || 0);
-
-        const [userCertificatesResult] = await db.select({ value: count() })
-            .from(certificates)
-            .where(eq(certificates.userId, userId));
-        const certCount = Number(userCertificatesResult?.value || 0);
-
-        const allModules = await db.select({
-            id: modules.id,
-            duration: modules.duration,
-            courseId: modules.courseId,
-            video: modules.video
-        }).from(modules);
-
-        const videoModules = allModules.filter(m => m.video && m.video !== '');
-
-        const allQuizzes = await db.select({
-            id: quizzes.id,
-            moduleId: quizzes.moduleId,
-            courseId: modules.courseId
-        }).from(quizzes).innerJoin(modules, eq(quizzes.moduleId, modules.id));
-
-        const userModProgress = await db.select()
-            .from(userModuleProgress)
-            .where(eq(userModuleProgress.userId, userId));
-
-        const userAttempts = await db.select()
-            .from(quizAttempts)
-            .where(eq(quizAttempts.userId, userId));
-
-        console.log(`[Dashboard] progress records: ${userModProgress.length}, quiz attempts: ${userAttempts.length}`);
-
-        // ─── Video Progress ───
-        let totalWatchedSeconds = 0;
-        let totalCourseSeconds = 0;
-        const startedCourseIds = new Set<string>();
-
-        videoModules.forEach(mod => {
-            // ✅ FIX: use actual video duration if module.duration is 0
-            const dur = mod.duration > 0 ? mod.duration : 300;
-            totalCourseSeconds += dur;
-            const prog = userModProgress.find(p => p.moduleId === mod.id);
-            if (prog) {
-                startedCourseIds.add(mod.courseId);
-                if (prog.videoWatched) {
-                    totalWatchedSeconds += dur;
-                } else {
-                    totalWatchedSeconds += Math.min(prog.lastPosition, dur);
-                }
-            }
-        });
-
-        userAttempts.forEach(att => {
-            const quiz = allQuizzes.find(q => q.id === att.quizId);
-            if (quiz) startedCourseIds.add(quiz.courseId);
-        });
-
-        const totalQuizzesCount = allQuizzes.length;
-        const passedQuizIds = new Set(userAttempts.filter(a => a.passed).map(a => a.quizId));
-        const passedCount = passedQuizIds.size;
-
-        let videoCompletionPercentage = totalCourseSeconds > 0
-            ? Math.round((totalWatchedSeconds / totalCourseSeconds) * 100) : 0;
-
-        if (totalWatchedSeconds > 0 && videoCompletionPercentage === 0) {
-            videoCompletionPercentage = 1;
-        }
-
-        const avgScore = userAttempts.length > 0
-            ? Math.round(userAttempts.reduce((s, a) => s + a.score, 0) / userAttempts.length) : 0;
-
-        // ✅ FIX: overallCompletionPercentage — if no quizzes exist, give full quiz credit
-        // so video-only progress is reflected accurately
-        let overallCompletionPercentage = 0;
-        if (totalCourseSeconds > 0) {
-            const videoPart = (totalWatchedSeconds / totalCourseSeconds) * (totalQuizzesCount > 0 ? 70 : 100);
-            const quizPart = totalQuizzesCount > 0
-                ? (passedCount / totalQuizzesCount) * 30
-                : 0;
-            overallCompletionPercentage = Math.round(videoPart + quizPart);
-        } else if (totalQuizzesCount > 0) {
-            overallCompletionPercentage = Math.round((passedCount / totalQuizzesCount) * 100);
-        }
-
-        if (totalWatchedSeconds > 0 && overallCompletionPercentage === 0) {
-            overallCompletionPercentage = 1;
-        }
-
-        overallCompletionPercentage = Math.max(0, Math.min(100, overallCompletionPercentage));
-
-        // ─── Leaderboard / Rank ───
-        const rankResult = await db.execute(sql`
-            WITH UserScores AS (
-                SELECT user_id, SUM(score) as total_points FROM quiz_attempts WHERE passed = true GROUP BY user_id
-            ),
-            UserRanks AS (
-                SELECT user_id, total_points, DENSE_RANK() OVER (ORDER BY total_points DESC) as rank FROM UserScores
-            )
-            SELECT rank, total_points FROM UserRanks WHERE user_id = ${userId}::uuid
-        `);
-
-        let organisationRank = 0;
-        let dbTotalPoints = 0;
-        if (rankResult.rows.length > 0) {
-            organisationRank = Number(rankResult.rows[0]?.rank || 0);
-            dbTotalPoints = Number(rankResult.rows[0]?.total_points || 0);
-        } else if (userAttempts.length > 0) {
-            organisationRank = 1;
-        }
-
-        // ─── Continue Course ───
-        let continueCourseId: string | null = null;
-        const lastActivity = [...userModProgress].sort(
-            (a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()
-        )[0];
-
-        if (lastActivity) {
-            const mod = allModules.find(m => m.id === lastActivity.moduleId);
-            continueCourseId = mod?.courseId || null;
-        }
-
-        if (!continueCourseId && totalCoursesCount > 0) {
-            const [first] = await db.select({ id: courses.id })
-                .from(courses)
-                .orderBy(sql`${courses.order} ASC`)
-                .limit(1);
-            continueCourseId = first?.id || null;
-        }
-
-        let continueCourse = null;
-        if (continueCourseId) {
-            const [details] = await db.select()
-                .from(courses)
-                .where(eq(courses.id, continueCourseId))
-                .limit(1);
-
-            if (details) {
-                const [cert] = await db.select()
-                    .from(certificates)
+        // Is anything blocking a start? Employees of an organization must sign
+        // off on the current written plan first.
+        let planBlock: { required: boolean; outstandingCount: number } = { required: false, outstandingCount: 0 };
+        if (actor.organizationId) {
+            const docs = await db.select({ currentVersionId: planDocuments.currentVersionId })
+                .from(planDocuments)
+                .where(and(eq(planDocuments.organizationId, actor.organizationId), eq(planDocuments.kind, 'WVPP')));
+            const versionIds = docs.map((d) => d.currentVersionId).filter(Boolean) as string[];
+            if (versionIds.length) {
+                const acks = await db.select({ id: planAcknowledgements.id }).from(planAcknowledgements)
                     .where(and(
-                        eq(certificates.userId, userId),
-                        eq(certificates.courseId, continueCourseId)
-                    ))
-                    .limit(1);
-
-                const courseModules = videoModules.filter(m => m.courseId === continueCourseId);
-                const courseQuizzes = allQuizzes.filter(q => q.courseId === continueCourseId);
-
-                let courseWatched = 0;
-                let courseDur = 0;
-
-                courseModules.forEach(m => {
-                    const d = m.duration > 0 ? m.duration : 300;
-                    courseDur += d;
-                    const p = userModProgress.find(up => up.moduleId === m.id);
-                    if (p) {
-                        if (p.videoWatched) courseWatched += d;
-                        else courseWatched += Math.min(p.lastPosition, d);
-                    }
-                });
-
-                const coursePassed = userAttempts.filter(
-                    a => a.passed && courseQuizzes.some(q => q.id === a.quizId)
-                ).length;
-
-                // ✅ FIX: same quiz-weight logic for course card
-                let courseProg = 0;
-                if (courseDur > 0) {
-                    const vPart = (courseWatched / courseDur) * (courseQuizzes.length > 0 ? 70 : 100);
-                    const qPart = courseQuizzes.length > 0
-                        ? (coursePassed / courseQuizzes.length) * 30
-                        : 0;
-                    courseProg = Math.round(vPart + qPart);
-                } else if (courseQuizzes.length > 0) {
-                    courseProg = Math.round((coursePassed / courseQuizzes.length) * 100);
-                }
-
-                continueCourse = {
-                    id: details.id,
-                    title: details.title,
-                    thumbnail: details.thumbnail,
-                    progress: Math.min(100, courseProg),
-                    hasCertificate: !!cert
-                };
+                        eq(planAcknowledgements.userId, actor.id),
+                        inArray(planAcknowledgements.planDocumentVersionId, versionIds),
+                    ));
+                const outstanding = versionIds.length - acks.length;
+                planBlock = { required: outstanding > 0, outstandingCount: Math.max(0, outstanding) };
             }
         }
 
-        const stats = {
-            certificatesIssued: certCount,
-            totalCourses: totalCoursesCount,
-            passedQuizzes: passedCount,
-            overallCompletionPercentage,
-            videoCompletionPercentage,
-            quizCompletionPercentage: avgScore,
-            totalAttempts: userAttempts.length,
-            averageQuizScore: avgScore,
-            highestQuizScore: userAttempts.length > 0 ? Math.max(...userAttempts.map(a => a.score)) : 0,
-            organisationRank,
-            totalPoints: dbTotalPoints || 0,
-            totalProficiency: Math.round((videoCompletionPercentage + avgScore) / 2),
-            activeLearnings: totalCoursesCount,
-        };
+        const now = new Date();
+        const assignments = await Promise.all(rows.map(async (row) => {
+            const state = await courseCompletionState(actor.id, row.courseId);
+            const cert = certByCourse.get(row.courseId) ?? null;
+            return {
+                ...row,
+                progress: {
+                    totalModules: state.totalGates,
+                    completedModules: state.clearedGates,
+                    completionPercent: state.completionPercent,
+                    isComplete: state.isComplete,
+                    nextModule: state.modules.find((m) => m.gated && !m.complete)?.title ?? null,
+                },
+                certificate: cert,
+                overdue: Boolean(row.dueAt && !cert && row.dueAt < now),
+                expiringSoon: Boolean(cert?.expiresAt && cert.expiresAt > now
+                    && cert.expiresAt.getTime() - now.getTime() < 60 * 24 * 3600 * 1000),
+            };
+        }));
 
-        console.log(`[Dashboard] Final stats for ${userId}:`, stats);
-        res.json({ stats, continueCourse });
+        const [unread] = await db.select({ value: count() }).from(notifications)
+            .where(and(eq(notifications.userId, actor.id), eq(notifications.isRead, false)));
 
+        const [attempts] = await db.select({ value: count() }).from(quizAttempts)
+            .where(eq(quizAttempts.userId, actor.id));
+
+        res.json({
+            employee: {
+                fullName: actor.fullName,
+                jobTitle: null,
+                accountType: actor.accountType,
+                memberRole: actor.memberRole,
+                locale: actor.locale,
+            },
+            summary: {
+                assigned: assignments.length,
+                completed: assignments.filter((a) => a.progress.isComplete).length,
+                inProgress: assignments.filter((a) => !a.progress.isComplete && a.progress.completionPercent > 0).length,
+                notStarted: assignments.filter((a) => a.progress.completionPercent === 0).length,
+                overdue: assignments.filter((a) => a.overdue).length,
+                expiringSoon: assignments.filter((a) => a.expiringSoon).length,
+                certificates: myCerts.length,
+                quizAttempts: Number(attempts?.value ?? 0),
+                unreadNotifications: Number(unread?.value ?? 0),
+            },
+            planAcknowledgement: planBlock,
+            assignments,
+        });
     } catch (error) {
-        console.error('[Dashboard] Fatal error:', error);
+        console.error('Employee dashboard error:', error);
+        res.status(500).json({ message: 'Internal server error' });
+    }
+};
+
+/**
+ * CORPORATE dashboard.
+ *
+ * The employer's workforce view: seats, roster health, completion by job
+ * title, overdue people, plan sign-off status, and the question queue. This is
+ * the Live Audit Dashboard the marketing site promises.
+ */
+export const getCorporateDashboard = async (req: AuthRequest, res: Response) => {
+    const actor = req.user!;
+    const orgId = actor.organizationId!;
+
+    try {
+        const [org] = await db.select().from(organizations).where(eq(organizations.id, orgId)).limit(1);
+        if (!org) return res.status(404).json({ message: 'Organization not found' });
+
+        const members = await db.select({
+            userId: users.id,
+            fullName: users.fullName,
+            email: users.email,
+            jobTitle: users.jobTitle,
+            locale: users.locale,
+            memberRole: organizationMembers.memberRole,
+            membershipStatus: organizationMembers.status,
+            pendingPasswordSetup: users.mustChangePassword,
+            lastLoginAt: users.lastLoginAt,
+        }).from(organizationMembers)
+            .innerJoin(users, eq(organizationMembers.userId, users.id))
+            .where(and(
+                eq(organizationMembers.organizationId, orgId),
+                inArray(organizationMembers.status, ['INVITED', 'ACTIVE']),
+            ));
+
+        const memberIds = members.map((m) => m.userId);
+
+        const [assignmentRows, certRows, questionRows, planDocs] = await Promise.all([
+            memberIds.length ? db.select({
+                userId: enrollments.userId,
+                courseId: courses.id,
+                courseTitle: courses.title,
+                status: enrollments.status,
+                dueAt: enrollments.dueAt,
+            }).from(enrollments)
+                .innerJoin(courses, eq(enrollments.courseId, courses.id))
+                .where(inArray(enrollments.userId, memberIds)) : [],
+            memberIds.length ? db.select({
+                userId: certificates.userId, courseId: certificates.courseId,
+                issuedAt: certificates.issuedAt, expiresAt: certificates.expiresAt,
+            }).from(certificates).where(inArray(certificates.userId, memberIds)) : [],
+            db.select({ id: companyQuestions.id, status: companyQuestions.status })
+                .from(companyQuestions).where(eq(companyQuestions.organizationId, orgId)),
+            db.select({
+                id: planDocuments.id, title: planDocuments.title,
+                currentVersionId: planDocuments.currentVersionId,
+                versionLabel: planDocumentVersions.versionLabel,
+                publishedAt: planDocumentVersions.createdAt,
+            }).from(planDocuments)
+                .leftJoin(planDocumentVersions, eq(planDocuments.currentVersionId, planDocumentVersions.id))
+                .where(and(eq(planDocuments.organizationId, orgId), eq(planDocuments.kind, 'WVPP'))),
+        ]);
+
+        const certKeys = new Set(certRows.map((c) => `${c.userId}:${c.courseId}`));
+        const now = new Date();
+
+        // Completion by job title — the corporate view your team asked for, so
+        // an administrator can see which roles are lagging rather than only a
+        // flat roster.
+        const byJobTitle = new Map<string, { jobTitle: string; assigned: number; complete: number; overdue: number; people: number }>();
+        for (const member of members) {
+            const title = member.jobTitle?.trim() || 'No job title recorded';
+            const bucket = byJobTitle.get(title) ?? { jobTitle: title, assigned: 0, complete: 0, overdue: 0, people: 0 };
+            bucket.people += 1;
+            for (const row of assignmentRows.filter((r) => r.userId === member.userId)) {
+                bucket.assigned += 1;
+                const done = certKeys.has(`${row.userId}:${row.courseId}`);
+                if (done) bucket.complete += 1;
+                else if (row.dueAt && row.dueAt < now) bucket.overdue += 1;
+            }
+            byJobTitle.set(title, bucket);
+        }
+
+        const currentVersionIds = planDocs.map((d) => d.currentVersionId).filter(Boolean) as string[];
+        const acks = currentVersionIds.length && memberIds.length
+            ? await db.select({ userId: planAcknowledgements.userId }).from(planAcknowledgements)
+                .where(and(
+                    eq(planAcknowledgements.organizationId, orgId),
+                    inArray(planAcknowledgements.planDocumentVersionId, currentVersionIds),
+                ))
+            : [];
+        const acknowledgedUserIds = new Set(acks.map((a) => a.userId));
+
+        const totalAssignments = assignmentRows.length;
+        const completedAssignments = assignmentRows.filter((r) => certKeys.has(`${r.userId}:${r.courseId}`)).length;
+        const overdueAssignments = assignmentRows.filter(
+            (r) => !certKeys.has(`${r.userId}:${r.courseId}`) && r.dueAt && r.dueAt < now,
+        ).length;
+
+        const expiringCerts = certRows.filter(
+            (c) => c.expiresAt && c.expiresAt > now && c.expiresAt.getTime() - now.getTime() < 60 * 24 * 3600 * 1000,
+        ).length;
+
+        const seatsUsed = members.length;
+
+        res.json({
+            organization: {
+                id: org.id,
+                name: org.name,
+                status: org.status,
+                planVersion: org.planVersion,
+                renewalMonths: org.renewalMonths,
+                defaultLocale: org.defaultLocale,
+                seatsPurchased: org.seatsPurchased,
+                seatsUsed,
+                seatsRemaining: org.seatsPurchased > 0 ? Math.max(0, org.seatsPurchased - seatsUsed) : null,
+            },
+            myRole: actor.memberRole,
+            summary: {
+                people: members.length,
+                awaitingSetup: members.filter((m) => m.pendingPasswordSetup).length,
+                assignments: totalAssignments,
+                completed: completedAssignments,
+                overdue: overdueAssignments,
+                completionRate: totalAssignments > 0 ? Math.round((completedAssignments / totalAssignments) * 100) : 0,
+                expiringSoon: expiringCerts,
+                openQuestions: questionRows.filter((q) => q.status === 'OPEN').length,
+                planSignedOff: acknowledgedUserIds.size,
+                planOutstanding: currentVersionIds.length ? members.length - acknowledgedUserIds.size : 0,
+            },
+            writtenPlan: planDocs.length ? {
+                title: planDocs[0].title,
+                versionLabel: planDocs[0].versionLabel,
+                publishedAt: planDocs[0].publishedAt,
+                published: Boolean(planDocs[0].currentVersionId),
+            } : null,
+            byJobTitle: Array.from(byJobTitle.values()).sort((a, b) => b.assigned - a.assigned),
+            needsAttention: members
+                .map((member) => {
+                    const mine = assignmentRows.filter((r) => r.userId === member.userId);
+                    const outstanding = mine.filter((r) => !certKeys.has(`${r.userId}:${r.courseId}`));
+                    const overdue = outstanding.filter((r) => r.dueAt && r.dueAt < now);
+                    return {
+                        userId: member.userId,
+                        fullName: member.fullName,
+                        jobTitle: member.jobTitle,
+                        email: member.email,
+                        awaitingSetup: member.pendingPasswordSetup,
+                        planSignedOff: currentVersionIds.length ? acknowledgedUserIds.has(member.userId) : null,
+                        outstanding: outstanding.length,
+                        overdue: overdue.length,
+                    };
+                })
+                .filter((row) => row.awaitingSetup || row.overdue > 0 || row.planSignedOff === false)
+                .sort((a, b) => b.overdue - a.overdue)
+                .slice(0, 25),
+        });
+    } catch (error) {
+        console.error('Corporate dashboard error:', error);
         res.status(500).json({ message: 'Internal server error' });
     }
 };

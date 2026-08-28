@@ -1,137 +1,58 @@
 import { db } from '../db/index.js';
-import { enrollments, courses, modules, lessons, quizzes, quizAttempts, userLessonProgress, userModuleProgress } from '../db/schema.js';
-import { eq, and, count, inArray, isNotNull, ne } from 'drizzle-orm';
+import { enrollments, courses, organizations } from '../db/schema.js';
+import { eq, and } from 'drizzle-orm';
 import type { Response } from 'express';
 import type { AuthRequest } from '../middleware/auth.js';
+import { courseCompletionState, currentCycleKey } from './progress.js';
 
 /**
  * POST /api/enrollments
- * Personal self-service enrollment: the signed-in learner picks a published
- * course and enrolls. Corporate assignments are created by org admins.
+ * Personal self-service enrollment. Corporate assignments are created by an
+ * employer administrator through /api/orgs/mine/assignments instead.
  */
 export const enrollInCourse = async (req: AuthRequest, res: Response) => {
-    const userId = req.user?.id;
-    const { courseId } = req.body || {};
-
-    if (!userId) return res.status(401).json({ message: 'Unauthorized' });
-    if (!courseId) return res.status(400).json({ message: 'Course ID is required' });
+    const actor = req.user!;
+    const { courseId } = req.body;
 
     try {
         const [course] = await db.select().from(courses).where(eq(courses.id, courseId)).limit(1);
         if (!course) return res.status(404).json({ message: 'Course not found' });
-        if (!course.isPublished) return res.status(400).json({ message: 'This course is not available yet' });
-
-        const [enrollment] = await db.insert(enrollments)
-            .values({ userId, courseId, source: 'PERSONAL', status: 'ACTIVE' })
-            .onConflictDoNothing({ target: [enrollments.userId, enrollments.courseId] })
-            .returning();
+        if (!course.isPublished) return res.status(400).json({ message: 'That course is not available yet.' });
 
         const [existing] = await db.select().from(enrollments)
-            .where(and(eq(enrollments.userId, userId), eq(enrollments.courseId, courseId)))
+            .where(and(eq(enrollments.userId, actor.id), eq(enrollments.courseId, courseId)))
             .limit(1);
 
-        return res.status(enrollment ? 201 : 200).json({
-            message: enrollment ? 'Enrolled successfully' : 'Already enrolled',
-            enrollment: existing,
-        });
+        if (existing) {
+            return res.json({ message: 'You are already enrolled.', enrollment: existing });
+        }
+
+        const [enrollment] = await db.insert(enrollments).values({
+            userId: actor.id,
+            courseId,
+            source: actor.organizationId ? 'CORPORATE' : 'PERSONAL',
+            status: 'ACTIVE',
+            cycleKey: currentCycleKey(course.requiresAnnualRetraining),
+        }).returning();
+
+        return res.status(201).json({ message: `You are enrolled in ${course.title}.`, enrollment });
     } catch (error) {
         console.error('Enroll error:', error);
         return res.status(500).json({ message: 'Internal server error' });
     }
 };
 
-export const progressForCourse = async (userId: string, courseId: string) => {    const courseModules = await db.select({ id: modules.id, video: modules.video })
-        .from(modules)
-        .where(eq(modules.courseId, courseId));
-
-    const moduleIds = courseModules.map((m) => m.id);
-    const totalModules = moduleIds.length;
-
-    let watchedModules = 0;
-    if (moduleIds.length > 0) {
-        const [watched] = await db.select({ count: count() })
-            .from(userModuleProgress)
-            .where(and(
-                eq(userModuleProgress.userId, userId),
-                eq(userModuleProgress.videoWatched, true),
-                inArray(userModuleProgress.moduleId, moduleIds),
-            ));
-        watchedModules = Number(watched?.count || 0);
-    }
-
-    // Lesson-based progress when modules use ordered lessons
-    const [lessonCountResult] = await db.select({ count: count() })
-        .from(lessons)
-        .where(inArray(lessons.moduleId, moduleIds));
-    const totalLessons = Number(lessonCountResult?.count || 0);
-
-    let completedLessons = 0;
-    if (totalLessons > 0) {
-        const lessonRows = await db.select({ id: lessons.id })
-            .from(lessons)
-            .where(inArray(lessons.moduleId, moduleIds));
-        const lessonIds = lessonRows.map((l) => l.id);
-        const [completed] = await db.select({ count: count() })
-            .from(userLessonProgress)
-            .where(and(
-                eq(userLessonProgress.userId, userId),
-                inArray(userLessonProgress.lessonId, lessonIds),
-            ));
-        completedLessons = Number(completed?.count || 0);
-    }
-
-    const quizzesRows = await db.select({ id: quizzes.id })
-        .from(quizzes)
-        .where(inArray(quizzes.moduleId, moduleIds));
-    const quizIds = quizzesRows.map((q) => q.id);
-
-    let passedQuizzes = 0;
-    if (quizIds.length > 0) {
-        const passed = await db.select({ quizId: quizAttempts.quizId })
-            .from(quizAttempts)
-            .where(and(
-                eq(quizAttempts.userId, userId),
-                eq(quizAttempts.passed, true),
-                inArray(quizAttempts.quizId, quizIds),
-            ));
-        passedQuizzes = new Set(passed.map((q) => q.quizId)).size;
-    }
-
-    const totalCheckpoints = Math.max(totalModules, totalLessons);
-    const doneCheckpoints = totalLessons > 0 ? completedLessons : watchedModules;
-    const percent = totalCheckpoints > 0
-        ? Math.round((doneCheckpoints / totalCheckpoints) * 100)
-        : 0;
-
-    const complete = quizIds.length > 0
-        ? doneCheckpoints === totalCheckpoints && passedQuizzes === quizIds.length
-        : doneCheckpoints === totalCheckpoints;
-
-    return {
-        totalModules,
-        watchedModules,
-        totalLessons,
-        completedLessons,
-        totalQuizzes: quizIds.length,
-        passedQuizzes,
-        completionPercent: percent,
-        isComplete: complete,
-    };
-};
-
-/**
- * GET /api/enrollments/me
- * The learner's enrollments with course details and live progress.
- */
+/** GET /api/enrollments/me */
 export const myEnrollments = async (req: AuthRequest, res: Response) => {
-    const userId = req.user?.id;
-    if (!userId) return res.status(401).json({ message: 'Unauthorized' });
+    const actor = req.user!;
 
     try {
         const rows = await db.select({
             enrollmentId: enrollments.id,
             source: enrollments.source,
             status: enrollments.status,
+            cycleKey: enrollments.cycleKey,
+            dueAt: enrollments.dueAt,
             enrolledAt: enrollments.enrolledAt,
             completedAt: enrollments.completedAt,
             courseId: courses.id,
@@ -139,19 +60,18 @@ export const myEnrollments = async (req: AuthRequest, res: Response) => {
             courseDescription: courses.description,
             planVersion: courses.planVersion,
             requiresAnnualRetraining: courses.requiresAnnualRetraining,
+            requiresPlanAcknowledgement: courses.requiresPlanAcknowledgement,
             renewalMonths: courses.renewalMonths,
             thumbnail: courses.thumbnail,
-        })
-            .from(enrollments)
+        }).from(enrollments)
             .innerJoin(courses, eq(enrollments.courseId, courses.id))
-            .where(eq(enrollments.userId, userId))
+            .where(eq(enrollments.userId, actor.id))
             .orderBy(enrollments.enrolledAt);
 
-        const result = [];
-        for (const row of rows) {
-            const progress = await progressForCourse(userId, row.courseId);
-            result.push({ ...row, progress });
-        }
+        const result = await Promise.all(rows.map(async (row) => ({
+            ...row,
+            progress: await courseCompletionState(actor.id, row.courseId),
+        })));
 
         res.json({ enrollments: result });
     } catch (error) {
@@ -161,11 +81,10 @@ export const myEnrollments = async (req: AuthRequest, res: Response) => {
 };
 
 /**
- * GET /api/courses/published
- * Public course catalog for personal signup step 2 (pick a training path).
- * Reuses the course table but only published rows, no admin gating.
+ * GET /api/enrollments/courses/published
+ * Public catalog for the signup "pick a training path" step.
  */
-export const publishedCourses = async (req: AuthRequest, res: Response) => {
+export const publishedCourses = async (_req: AuthRequest, res: Response) => {
     try {
         const rows = await db.select({
             id: courses.id,
@@ -176,8 +95,7 @@ export const publishedCourses = async (req: AuthRequest, res: Response) => {
             requiresAnnualRetraining: courses.requiresAnnualRetraining,
             renewalMonths: courses.renewalMonths,
             order: courses.order,
-        })
-            .from(courses)
+        }).from(courses)
             .where(eq(courses.isPublished, true))
             .orderBy(courses.order);
 
