@@ -1,0 +1,17 @@
+---
+layout: layout.njk
+title: News
+description: Important employment, workplace safety, and workforce updates for California employers and professionals.
+---
+<section class="photo-page-hero news-hero"><div class="shell photo-page-hero-frame"><img class="photo-page-hero-image" src="https://images.pexels.com/photos/7793115/pexels-photo-7793115.jpeg" alt="Professionals collaborating in a workplace meeting"><div class="photo-page-hero-content"><span class="eyebrow">National news</span><h1>U.S. workforce and security news.</h1><p>A single place to follow national developments that can affect workplace safety, training, employment, and the security profession.</p></div></div></section>
+
+<section class="section editorial-collection"><div class="shell"><div class="collection-heading"><h2>Important updates for the people responsible for work.</h2><p>Selected employment, safety, and workforce developments from official agencies, with links to the original reporting.</p></div><div class="article-grid" data-article-collection>{% for article in editorial.news %}<article class="article-card{% if loop.index > 6 %} is-hidden{% endif %}"><div class="article-card-media" aria-hidden="true"></div><div class="article-card-body"><span>{{ article.category }}</span><p class="article-date">{{ article.date }}</p><h3><a href="/news/{{ article.slug }}/">{{ article.title }}</a></h3><p>{{ article.summary }}</p><a class="text-link" href="/news/{{ article.slug }}/">Read update</a></div></article>{% endfor %}</div><div class="collection-action"><button class="button button-outline" type="button" data-show-more>Show more news</button></div></div></section>
+
+<section class="section section-muted news-section"><div class="shell"><div class="news-featured"><div><span class="news-meta">National watch</span><h2>Follow credible updates from the agencies shaping work across the country.</h2><p>We surface official national sources so learners and employers can go directly to the original reporting when a development matters to their work.</p><a class="text-link" href="https://www.dol.gov/newsroom">Visit the U.S. Department of Labor newsroom</a></div><span class="news-date">Official sources</span></div></div></section>
+
+<script>
+  document.querySelector('[data-show-more]')?.addEventListener('click', function () {
+    document.querySelectorAll('[data-article-collection] .is-hidden').forEach(function (article) { article.classList.remove('is-hidden'); });
+    this.remove();
+  });
+</script>

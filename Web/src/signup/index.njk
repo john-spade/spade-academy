@@ -1,0 +1,128 @@
+---
+layout: layout.njk
+title: Create your account
+description: Create a personal Verge training account or set up training for your workforce.
+---
+<section class="auth-page">
+  <div class="shell">
+    <div class="auth-heading">
+      <span class="eyebrow">Create your account</span>
+      <h1>One account. Two ways to train.</h1>
+      <p>Choose the path that fits how you work. Personal training for yourself, or a corporate setup for your workforce.</p>
+    </div>
+
+    <div class="auth-tabs" role="tablist" aria-label="Account type">
+      <button class="auth-tab is-active" type="button" role="tab" aria-selected="true" data-auth-tab="personal">Personal training</button>
+      <button class="auth-tab" type="button" role="tab" aria-selected="false" data-auth-tab="corporate">Train your workforce</button>
+    </div>
+
+    <div class="auth-panel is-active" data-auth-panel="personal">
+      <div class="auth-card">
+        <div class="auth-card-intro">
+          <h2>I'm taking training for myself.</h2>
+          <p>Self-paced courses, certificates, and a personal dashboard. Simple email and password sign-up — start learning in minutes.</p>
+        </div>
+        <form class="auth-form" data-auth-form="personal" novalidate>
+          <label>Full name<input type="text" name="fullName" autocomplete="name" required placeholder="Jordan Smith"></label>
+          <label>Email address<input type="email" name="email" autocomplete="email" required placeholder="you@example.com"></label>
+          <label>Password<input type="password" name="password" autocomplete="new-password" minlength="8" required placeholder="At least 8 characters"></label>
+          <label>Job title (optional)<input type="text" name="jobTitle" autocomplete="organization-title" placeholder="e.g. Security guard"></label>
+          <p class="auth-note">Personal accounts keep your certificate history and progress in one place.</p>
+          <button class="button button-auth" type="submit">Create personal account</button>
+          <p class="auth-alternate">Already have an account? <a href="/login/">Sign in</a></p>
+        </form>
+        <p class="auth-result" data-auth-result="personal" role="status"></p>
+      </div>
+    </div>
+
+    <div class="auth-panel" data-auth-panel="corporate">
+      <div class="auth-card">
+        <div class="auth-card-intro">
+          <h2>I'm responsible for company training.</h2>
+          <p>Set up your organization, add the knowledgeable person for your plan, invite employees, assign training, and monitor completion.</p>
+        </div>
+        <form class="auth-form auth-form-grid" data-auth-form="corporate" novalidate>
+          <label>Company name<input type="text" name="organizationName" required placeholder="Acme Services Inc."></label>
+          <label>Administrator name<input type="text" name="adminName" autocomplete="name" required placeholder="Full name"></label>
+          <label>Work email<input type="email" name="workEmail" autocomplete="email" required placeholder="admin@company.com"></label>
+          <label>Password<input type="password" name="password" autocomplete="new-password" minlength="8" required placeholder="At least 8 characters"></label>
+          <label>Your job title<input type="text" name="jobTitle" autocomplete="organization-title" placeholder="e.g. HR Director"></label>
+          <label>Number of employees<input type="number" name="employeeCount" min="1" placeholder="e.g. 45"></label>
+          <label class="auth-full">California locations<textarea name="caLocations" rows="2" placeholder="List the California locations your team works in (one per line)"></textarea></label>
+          <label class="auth-full">Training need<textarea name="trainingNeed" rows="2" placeholder="e.g. SB 553 workplace violence prevention for all employees"></textarea></label>
+          <p class="auth-note auth-full">A Verge team member will confirm your plan version, renewal schedule, and billing. Your owner account is created right away.</p>
+          <button class="button button-auth auth-full" type="submit">Request team access</button>
+          <p class="auth-alternate auth-full">Already have an account? <a href="/login/">Sign in</a></p>
+        </form>
+        <p class="auth-result" data-auth-result="corporate" role="status"></p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<script src="/assets/verge-auth.js" defer></script>
+<script>
+  document.addEventListener('DOMContentLoaded', function () {
+    // Tab switching
+    var tabs = document.querySelectorAll('[data-auth-tab]');
+    var panels = document.querySelectorAll('[data-auth-panel]');
+    tabs.forEach(function (tab) {
+      tab.addEventListener('click', function () {
+        tabs.forEach(function (t) { t.classList.remove('is-active'); t.setAttribute('aria-selected', 'false'); });
+        panels.forEach(function (p) { p.classList.remove('is-active'); });
+        tab.classList.add('is-active');
+        tab.setAttribute('aria-selected', 'true');
+        document.querySelector('[data-auth-panel="' + tab.dataset.authTab + '"]').classList.add('is-active');
+      });
+    });
+
+    // Support ?tab=corporate deep link
+    var params = new URLSearchParams(window.location.search);
+    if (params.get('tab') === 'corporate') {
+      document.querySelector('[data-auth-tab="corporate"]').click();
+    }
+
+    // Submit handlers
+    document.querySelectorAll('[data-auth-form]').forEach(function (form) {
+      form.addEventListener('submit', function (e) {
+        e.preventDefault();
+        var result = document.querySelector('[data-auth-result="' + form.dataset.authForm + '"]');
+        result.textContent = '';
+        var data = {};
+        new FormData(form).forEach(function (value, key) { data[key] = value; });
+        if (form.dataset.authForm === 'corporate') {
+          data.caLocations = String(data.caLocations || '').split('\n').map(function (s) { return s.trim(); }).filter(Boolean);
+        }
+        var endpoint = window.VERGE_API_BASE + '/api/auth/register/' + form.dataset.authForm;
+        var button = form.querySelector('button[type="submit"]');
+        button.disabled = true;
+        fetch(endpoint, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(data)
+        })
+          .then(function (r) { return r.json().then(function (body) { return { ok: r.ok, body: body }; }); })
+          .then(function (res) {
+            if (res.ok) {
+              if (res.body.accessToken) { window.VERGE_AUTH_STORE(res.body); }
+              result.textContent = form.dataset.authForm === 'corporate'
+                ? 'Team access requested. Check your email — a Verge team member will confirm your plan and renewal setup.'
+                : 'Account created. Redirecting to your dashboard…';
+              result.classList.add('is-success');
+              if (form.dataset.authForm === 'personal') {
+                setTimeout(function () { window.VERGE_PORTAL_REDIRECT(res.body); }, 1200);
+              }
+            } else {
+              result.textContent = res.body.message || 'Something went wrong. Please try again.';
+              result.classList.add('is-error');
+            }
+          })
+          .catch(function () {
+            result.textContent = 'Could not reach the server. Is the backend running?';
+            result.classList.add('is-error');
+          })
+          .finally(function () { button.disabled = false; });
+      });
+    });
+  });
+</script>

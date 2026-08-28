@@ -1,0 +1,914 @@
+.course-detail-page {
+    padding: 0 10%;
+}
+
+.course-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    margin-bottom: 2rem;
+    padding: 2rem;
+    background: linear-gradient(135deg, #091018 0%, #0d1a28 100%);
+    border-radius: 16px;
+    color: white;
+}
+
+.course-header h1 {
+    font-size: 1.75rem;
+    font-weight: 700;
+    margin: 0.5rem 0;
+}
+
+.course-header p {
+    opacity: 0.9;
+    margin: 0;
+}
+
+.course-header .status-tag {
+    display: inline-block;
+    padding: 0.25rem 0.75rem;
+    border-radius: 20px;
+    font-size: 0.75rem;
+    font-weight: 500;
+    text-transform: uppercase;
+}
+
+.course-header .status-tag.published {
+    background: rgba(255, 255, 255, 0.2);
+    color: white;
+}
+
+.course-header .status-tag.draft {
+    background: rgba(255, 255, 255, 0.2);
+    color: white;
+}
+
+.course-header-actions {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    margin-left: 2rem;
+}
+
+/* Simple text buttons - stacked vertically */
+.header-action-btn {
+    padding: 0.5rem 1.5rem;
+    border-radius: 6px;
+    font-weight: 500;
+    font-size: 0.875rem;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    background: rgba(255, 255, 255, 0.1);
+    color: white;
+    border: 1px solid rgba(255, 255, 255, 0.3);
+    min-width: 100px;
+    text-align: center;
+}
+
+.header-action-btn:hover {
+    background: rgba(255, 255, 255, 0.2);
+}
+
+.header-action-btn.delete {
+    background: #dc2626;
+    border-color: #dc2626;
+    color: white;
+}
+
+.header-action-btn.delete:hover {
+    background: #b91c1c;
+    border-color: #b91c1c;
+}
+
+/* Modules Container - Hierarchical Accordion */
+.modules-container {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+}
+
+.add-module-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.75rem 1.25rem;
+    background: #d0a868;
+    color: #091018;
+    border: none;
+    border-radius: 8px;
+    font-weight: 600;
+    font-size: 0.875rem;
+    cursor: pointer;
+    transition: all 0.2s;
+    align-self: flex-start;
+}
+
+.add-module-btn:hover {
+    background: #c49a52;
+}
+
+.empty-modules {
+    text-align: center;
+    padding: 3rem;
+    color: #6b7280;
+    background: white;
+    border: 2px dashed #e5e7eb;
+    border-radius: 12px;
+}
+
+/* Module Accordion */
+.module-accordion {
+    background: white;
+    border: 1px solid #e5e7eb;
+    border-radius: 12px;
+    overflow: hidden;
+}
+
+.module-info {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    flex: 1;
+}
+
+.module-title-section {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+}
+
+.module-title-section h3 {
+    font-size: 1rem;
+    font-weight: 600;
+    color: #111827;
+    margin: 0;
+}
+
+.module-lessons {
+    border-top: 1px solid #e5e7eb;
+    padding: 0.5rem;
+    background: #fafafa;
+}
+
+.empty-lessons {
+    text-align: center;
+    padding: 2rem;
+    color: #6b7280;
+}
+
+.add-first-lesson-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin-top: 1rem;
+    padding: 0.5rem 1rem;
+    background: #091018;
+    color: white;
+    border: none;
+    border-radius: 6px;
+    font-size: 0.813rem;
+    font-weight: 500;
+    cursor: pointer;
+    transition: background 0.2s;
+}
+
+.add-first-lesson-btn:hover {
+    background: #0d1a28;
+}
+
+.action-btn.add {
+    color: #059669;
+}
+
+.action-btn.add:hover {
+    background: #d1fae5;
+    color: #047857;
+}
+
+/* Flat Module List */
+.modules-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+}
+
+.module-item-card {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 1rem 1.25rem;
+    background: white;
+    border: 1px solid #e5e7eb;
+    border-radius: 12px;
+    transition: all 0.2s;
+}
+
+.module-item-card:hover {
+    border-color: #d0a868;
+    box-shadow: 0 2px 8px rgba(208, 168, 104, 0.1);
+}
+
+.module-icon {
+    width: 44px;
+    height: 44px;
+    border-radius: 10px;
+    background: linear-gradient(135deg, rgba(208, 168, 104, 0.15), rgba(208, 168, 104, 0.05));
+    color: #d0a868;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.module-details {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+}
+
+.module-number {
+    font-size: 0.7rem;
+    font-weight: 600;
+    color: #d0a868;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+}
+
+.module-details h4 {
+    font-size: 1rem;
+    font-weight: 600;
+    color: #111827;
+    margin: 0;
+}
+
+.module-description {
+    font-size: 0.813rem;
+    color: #6b7280;
+    margin: 0.25rem 0 0 0;
+    max-width: 400px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.module-actions-row {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.module-item {
+    background: white;
+    border: 1px solid #e5e7eb;
+    border-radius: 12px;
+    overflow: hidden;
+}
+
+.module-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 1rem 1.5rem;
+    background: #f9fafb;
+    cursor: pointer;
+    transition: background 0.2s;
+}
+
+.module-header:hover {
+    background: #f3f4f6;
+}
+
+.module-title {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+}
+
+.module-number {
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: #d0a868;
+    text-transform: uppercase;
+}
+
+.module-title h3 {
+    font-size: 1rem;
+    font-weight: 600;
+    color: #111827;
+    margin: 0;
+}
+
+.lesson-count {
+    font-size: 0.75rem;
+    color: #6b7280;
+    padding: 0.25rem 0.5rem;
+    background: #e5e7eb;
+    border-radius: 12px;
+}
+
+.module-actions {
+    display: flex;
+    gap: 0.5rem;
+}
+
+.action-btn {
+    padding: 0.5rem;
+    border-radius: 8px;
+    color: #6b7280;
+    transition: all 0.2s;
+}
+
+.action-btn:hover {
+    background: #e5e7eb;
+    color: #111827;
+}
+
+.action-btn.danger:hover {
+    background: #fef2f2;
+    color: #dc2626;
+}
+
+.action-btn.edit {
+    color: #2563eb;
+}
+
+.action-btn.edit:hover {
+    background: #eff6ff;
+    color: #1d4ed8;
+}
+
+/* Lessons List */
+.lessons-list {
+    border-top: 1px solid #e5e7eb;
+}
+
+.no-lessons {
+    padding: 1.5rem;
+    text-align: center;
+    color: #6b7280;
+}
+
+.no-lessons p {
+    margin-bottom: 0.75rem;
+}
+
+.btn-add-small {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 0.5rem 1rem;
+    background: #d0a868;
+    color: #091018;
+    border-radius: 6px;
+    font-size: 0.75rem;
+    font-weight: 500;
+}
+
+.lesson-item {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 0.75rem 1rem;
+    border-radius: 8px;
+    transition: background 0.2s;
+}
+
+.lesson-item:hover {
+    background: #f3f4f6;
+}
+
+.lesson-info {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+}
+
+.lesson-icon {
+    width: 40px;
+    height: 40px;
+    border-radius: 8px;
+    background: rgba(208, 168, 104, 0.15);
+    color: #d0a868;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.lesson-number {
+    font-size: 0.7rem;
+    font-weight: 600;
+    color: #6b7280;
+    text-transform: uppercase;
+}
+
+.lesson-details h4 {
+    font-size: 0.9rem;
+    font-weight: 500;
+    color: #111827;
+    margin: 0.25rem 0 0 0;
+}
+
+.lesson-actions {
+    display: flex;
+    gap: 0.5rem;
+}
+
+.watch-btn {
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 0.5rem 0.75rem;
+    background: #091018;
+    color: white;
+    border-radius: 6px;
+    font-size: 0.75rem;
+    font-weight: 500;
+    transition: background 0.2s;
+}
+
+.watch-btn:hover {
+    background: #0d1a28;
+}
+
+/* Forms */
+.create-form {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+}
+
+.create-form .form-group {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+}
+
+.create-form label {
+    font-weight: 500;
+    color: #374151;
+    font-size: 0.875rem;
+}
+
+.create-form input,
+.create-form textarea,
+.create-form select {
+    padding: 0.75rem 1rem;
+    border: 1px solid #e5e7eb;
+    border-radius: 8px;
+    font-size: 0.95rem;
+    background: #f9fafb;
+    color: black;
+}
+
+.create-form input:focus,
+.create-form textarea:focus,
+.create-form select:focus {
+    outline: none;
+    border-color: #d0a868;
+    background: white;
+}
+
+.form-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 0.75rem;
+    margin-top: 0.5rem;
+}
+
+.btn-cancel {
+    padding: 0.625rem 1.25rem;
+    border: 1px solid #d1d5db;
+    background: white;
+    color: #374151;
+    border-radius: 8px;
+    font-weight: 500;
+}
+
+.btn-submit {
+    padding: 0.625rem 1.25rem;
+    border: none;
+    background: #d0a868;
+    color: #091018;
+    border-radius: 8px;
+    font-weight: 500;
+}
+
+.btn-submit:hover {
+    background: #c49a52;
+}
+
+/* File Input */
+.file-input {
+    padding: 0.5rem;
+    border: 2px dashed #e5e7eb;
+    border-radius: 8px;
+    cursor: pointer;
+    margin-bottom: 0.5rem;
+}
+
+.file-input:hover {
+    border-color: #d0a868;
+}
+
+.file-hint {
+    display: block;
+    font-size: 0.75rem;
+    color: #6b7280;
+    margin: 0.25rem 0 0.5rem;
+}
+
+.upload-status {
+    display: block;
+    font-size: 0.85rem;
+    padding: 0.5rem 0.75rem;
+    border-radius: 6px;
+    margin-bottom: 0.5rem;
+    background: #d1fae5;
+    color: #065f46;
+}
+
+.upload-status.uploading {
+    background: #dbeafe;
+    color: #1e40af;
+    animation: pulse 1.5s infinite;
+}
+
+@keyframes pulse {
+
+    0%,
+    100% {
+        opacity: 1;
+    }
+
+    50% {
+        opacity: 0.6;
+    }
+}
+
+/* Checkbox */
+.checkbox-group {
+    margin-top: 0.5rem;
+}
+
+.checkbox-label {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    cursor: pointer;
+    font-weight: 500;
+    color: #374151;
+}
+
+.checkbox-label input[type="checkbox"] {
+    width: 18px;
+    height: 18px;
+    accent-color: #d0a868;
+    cursor: pointer;
+}
+
+/* Quiz Fields */
+.quiz-fields {
+    background: #f0f9ff;
+    border: 1px solid #bae6fd;
+    border-radius: 8px;
+    padding: 1rem;
+    margin-top: 0.5rem;
+}
+
+.quiz-fields .form-group {
+    margin-bottom: 0.75rem;
+}
+
+.quiz-fields .form-group:last-child {
+    margin-bottom: 0;
+}
+
+.quiz-fields label {
+    color: #0369a1;
+}
+
+/* Questions Section */
+.questions-section {
+    margin-top: 1rem;
+    padding-top: 1rem;
+    border-top: 1px solid #e5e7eb;
+}
+
+.questions-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 0.75rem;
+}
+
+.questions-header label {
+    font-weight: 600;
+    color: #374151;
+    font-size: 0.9rem;
+}
+
+.add-question-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.4rem 0.75rem;
+    background: #d0a868;
+    color: #091018;
+    border: none;
+    border-radius: 6px;
+    font-size: 0.8rem;
+    font-weight: 500;
+    cursor: pointer;
+    transition: background 0.2s;
+}
+
+.add-question-btn:hover {
+    background: #c49a52;
+}
+
+.no-questions-text {
+    font-size: 0.85rem;
+    color: #6b7280;
+    text-align: center;
+    padding: 1rem;
+    background: #f9fafb;
+    border-radius: 8px;
+    border: 1px dashed #e5e7eb;
+    margin: 0;
+}
+
+.questions-list {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+    max-height: 300px;
+    overflow-y: auto;
+    padding-right: 0.25rem;
+}
+
+.question-item {
+    background: #f0f9ff;
+    border: 1px solid #bae6fd;
+    border-radius: 8px;
+    padding: 0.75rem;
+}
+
+.question-item-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 0.5rem;
+}
+
+.question-number {
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: #0369a1;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+}
+
+.remove-question-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    background: transparent;
+    color: #dc2626;
+    border: none;
+    border-radius: 4px;
+    cursor: pointer;
+    transition: background 0.2s;
+}
+
+.remove-question-btn:hover {
+    background: rgba(220, 38, 38, 0.1);
+}
+
+.question-item .form-group {
+    margin-bottom: 0.5rem;
+}
+
+.question-item .form-group:last-child {
+    margin-bottom: 0;
+}
+
+.question-item input {
+    font-size: 0.85rem;
+    padding: 0.5rem 0.75rem;
+}
+
+.question-row {
+    display: flex;
+    gap: 0.75rem;
+    margin-bottom: 0.5rem;
+}
+
+.timestamp-group {
+    flex: 0 0 auto;
+    width: 100px;
+}
+
+.timestamp-group label {
+    font-size: 0.75rem;
+    color: #0369a1;
+    margin-bottom: 0.25rem;
+}
+
+.timestamp-group input {
+    text-align: center;
+    font-family: 'SF Mono', 'Consolas', monospace;
+    letter-spacing: 0.5px;
+}
+
+.question-item .form-group label {
+    font-size: 0.75rem;
+    color: #0369a1;
+    margin-bottom: 0.25rem;
+}
+
+/* Field Hints */
+.field-hint {
+    display: block;
+    font-size: 0.75rem;
+    color: #6b7280;
+    margin-top: 0.25rem;
+}
+
+.quiz-fields .timestamp-group {
+    width: 100%;
+}
+
+.quiz-fields .timestamp-group input {
+    width: 100%;
+    text-align: left;
+}
+
+/* --- NEW GRID LAYOUT --- */
+
+.modules-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 1.5rem;
+    margin-top: 1rem;
+}
+
+/* Card Styles */
+.module-card {
+    background: white;
+    border: 1px solid #e5e7eb;
+    border-radius: 12px;
+    padding: 1.5rem;
+    display: flex;
+    flex-direction: column;
+    min-height: 220px;
+    transition: all 0.2s ease;
+    cursor: pointer;
+    position: relative;
+    overflow: hidden;
+}
+
+.module-card:hover {
+    transform: translateY(-4px);
+    box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1);
+    border-color: #d0a868;
+}
+
+.module-card.locked {
+    opacity: 0.7;
+    cursor: not-allowed;
+    background: #f9fafb;
+}
+
+.module-card-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 1rem;
+}
+
+.module-card-body {
+    flex-grow: 1;
+    display: flex;
+    flex-direction: column;
+}
+
+.module-card-title {
+    font-size: 1.125rem;
+    font-weight: 600;
+    color: #111827;
+    margin: 0 0 0.5rem 0;
+    line-height: 1.4;
+}
+
+.module-card-description {
+    font-size: 0.875rem;
+    color: #6b7280;
+    margin-bottom: 1.5rem;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+
+}
+
+.module-card-footer {
+    border-top: 1px solid #f3f4f6;
+    padding-top: 1rem;
+    margin-top: auto;
+    background: white;
+    position: relative;
+    z-index: 5;
+}
+
+.module-progress-info {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+}
+
+.progress-text {
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: #6b7280;
+    text-transform: uppercase;
+    display: block;
+    margin-bottom: 0.5rem;
+    text-align: right;
+}
+
+.progress-bar-bg {
+    height: 6px;
+    background: #e5e7eb;
+    border-radius: 3px;
+    overflow: hidden;
+}
+
+.progress-bar-fill {
+    height: 100%;
+    background: #10b981;
+    border-radius: 3px;
+    transition: width 0.3s ease;
+}
+
+/* Admin Actions in Footer */
+.module-card-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 0.5rem;
+    margin-top: 1rem;
+    border-top: 1px dashed #e5e7eb;
+    padding-top: 0.75rem;
+}
+
+.icon-btn {
+    padding: 0.4rem;
+    border-radius: 6px;
+    border: 1px solid #e5e7eb;
+    background: white;
+    color: #6b7280;
+    cursor: pointer;
+    transition: all 0.2s;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.icon-btn:hover {
+    background: #f3f4f6;
+    color: #111827;
+}
+
+.icon-btn.edit:hover {
+    color: #2563eb;
+    border-color: #93c5fd;
+    background: #eff6ff;
+}
+
+.icon-btn.delete:hover {
+    background: #fee2e2;
+    color: #dc2626;
+    border-color: #fecaca;
+}
+
+.icon-btn.add-lesson:hover {
+    background: #f0fdf4;
+    color: #16a34a;
+    border-color: #bbf7d0;
+}
+
+/* Responsive */
+@media (max-width: 1024px) {
+    .modules-grid {
+        grid-template-columns: repeat(2, 1fr);
+    }
+}
+
+@media (max-width: 640px) {
+    .modules-grid {
+        grid-template-columns: 1fr;
+    }
+}

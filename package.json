@@ -1,0 +1,34 @@
+{
+  "name": "spade-academy",
+  "private": true,
+  "version": "1.0.0",
+  "workspaces": [
+    "frontend",
+    "backend",
+    "Web"
+  ],
+  "scripts": {
+    "dev": "concurrently -n frontend,backend -c cyan,green \"npm run dev --workspace @spade/frontend\" \"npm run dev --workspace @spade/backend\"",
+    "dev:frontend": "npm run dev --workspace @spade/frontend",
+    "dev:backend": "npm run dev --workspace @spade/backend",
+    "dev:web": "npm run dev --workspace @spade/web",
+    "build": "npm run build --workspaces",
+    "build:frontend": "npm run build --workspace @spade/frontend",
+    "build:backend": "npm run build --workspace @spade/backend",
+    "build:web": "npm run build --workspace @spade/web",
+    "lint": "npm run lint --workspace @spade/frontend",
+    "db:push": "npm run db:push --workspace @spade/backend",
+    "db:studio": "npm run db:studio --workspace @spade/backend",
+    "seed": "npm run seed --workspace @spade/backend"
+  },
+  "devDependencies": {
+    "concurrently": "^9.2.1",
+    "pg": "^8.19.0"
+  },
+  "dependencies": {
+    "@redis/client": "^5.12.1",
+    "@smithy/core": "^3.33.3",
+    "@smithy/types": "^4.17.2",
+    "drizzle-orm": "^0.45.1"
+  }
+}

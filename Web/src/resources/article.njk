@@ -1,0 +1,11 @@
+---
+pagination:
+  data: editorial.resources
+  size: 1
+  alias: article
+permalink: "resources/{{ article.slug }}/"
+layout: layout.njk
+title: "{{ article.title }}"
+description: "{{ article.summary }}"
+---
+<article class="editorial-article"><header class="shell editorial-article-header"><a class="back-link" href="/resources/">Back to resources</a><span class="eyebrow">{{ article.category }}</span><h1>{{ article.title }}</h1><p class="editorial-lede">{{ article.summary }}</p></header><div class="shell editorial-article-content">{% for paragraph in article.body %}<p>{{ paragraph }}</p>{% endfor %}<aside class="source-note"><span>Related guidance</span><a href="{{ article.sourceUrl }}" rel="noopener">{{ article.sourceLabel }}</a></aside></div></article>

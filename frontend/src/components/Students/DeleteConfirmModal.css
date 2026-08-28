@@ -1,0 +1,74 @@
+.delete-confirm-content {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    padding: 1rem 0;
+}
+
+.delete-confirm-content .delete-icon {
+    width: 80px;
+    height: 80px;
+    border-radius: 50%;
+    background-color: #fef2f2;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-bottom: 1.5rem;
+    color: #dc2626;
+}
+
+.delete-confirm-content h3 {
+    font-size: 1.25rem;
+    font-weight: 600;
+    color: #111827;
+    margin-bottom: 0.5rem;
+}
+
+.delete-confirm-content p {
+    color: #6b7280;
+    margin-bottom: 0.5rem;
+}
+
+.delete-confirm-content .warning-text {
+    color: #dc2626;
+    font-size: 0.875rem;
+    margin-bottom: 1.5rem;
+}
+
+.delete-actions {
+    display: flex;
+    gap: 0.75rem;
+    width: 100%;
+    justify-content: center;
+}
+
+.delete-actions .btn-cancel {
+    padding: 0.75rem 1.5rem;
+    border: 1px solid #d1d5db;
+    background: #fff;
+    color: #374151;
+    border-radius: 8px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: all 0.2s ease;
+}
+
+.delete-actions .btn-cancel:hover {
+    background: #f3f4f6;
+}
+
+.delete-actions .btn-delete {
+    padding: 0.75rem 1.5rem;
+    border: none;
+    background: #dc2626;
+    color: #fff;
+    border-radius: 8px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: all 0.2s ease;
+}
+
+.delete-actions .btn-delete:hover {
+    background: #b91c1c;
+}

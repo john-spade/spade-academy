@@ -1,0 +1,21 @@
+# Dependencies and build output
+node_modules/
+dist/
+coverage/
+
+# Environment variables and local secrets
+.env
+.env.*
+!.env.example
+
+# Editor and operating-system files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.log
+
+# Runtime uploads (object storage is used in production)
+backend/public/uploads/
+Web/_site/
+Web/node_modules.npm-migration-backup/

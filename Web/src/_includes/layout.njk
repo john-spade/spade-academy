@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="{{ description or site.description }}">
+    <meta name="theme-color" content="#ffffff">
+    <title>{{ title or site.name }} | {{ site.name }}</title>
+    <link rel="stylesheet" href="/assets/site.css">
+  </head>
+  <body>
+    <a class="skip-link" href="#main-content">Skip to content</a>
+    <header class="site-header">
+      <div class="shell nav-shell">
+        <a class="wordmark" href="/" aria-label="Verge home">
+          <span class="wordmark-mark" aria-hidden="true">V</span>
+          <span class="wordmark-type">VERGE<span>Powered by SPADE</span></span>
+        </a>
+        <nav class="desktop-nav" aria-label="Primary navigation">
+          <details class="nav-dropdown">
+            <summary>CA Mandates</summary>
+            <div class="nav-dropdown-panel">
+              <a href="/ca-mandates/sb-553/"><strong>SB 553 Workplace Violence</strong><span>$9.99 course and enrollment</span></a>
+              <a href="/ca-mandates/harassment-prevention/"><strong>Harassment Prevention</strong><span>AB 1825 and SB 1343 training</span></a>
+              <a href="/ca-mandates/cal-osha-core-safety/"><strong>Cal/OSHA Core Safety</strong><span>California safety mandates</span></a>
+            </div>
+          </details>
+          <details class="nav-dropdown">
+            <summary>Employer Tools</summary>
+            <div class="nav-dropdown-panel">
+              <a href="/employer-tools/magic-link-deployment/"><strong>Magic Link Deployment</strong><span>Password-free course delivery</span></a>
+              <a href="/employer-tools/live-audit-dashboard/"><strong>Live Audit Dashboard</strong><span>Real-time completion visibility</span></a>
+              <a href="/employer-tools/five-year-record-vault/"><strong>5-Year Record Vault</strong><span>Central certificate storage</span></a>
+            </div>
+          </details>
+          <a href="/resources/">Resources</a>
+          <a href="/faq/">FAQ</a>
+          <a href="/about/">About Us</a>
+        </nav>
+        <div class="nav-actions">
+          <a class="nav-signin" href="/login/">Sign in</a>
+          <a class="button button-small" href="/ca-mandates/sb-553/">Buy seats · $9.99</a>
+        </div>
+        <details class="mobile-menu">
+          <summary aria-label="Open site menu"><span></span><span></span><span></span></summary>
+          <nav aria-label="Mobile navigation">
+            <span class="mobile-menu-label">CA Mandates</span>
+            <a href="/ca-mandates/sb-553/">SB 553 Workplace Violence</a>
+            <a href="/ca-mandates/harassment-prevention/">Harassment Prevention</a>
+            <a href="/ca-mandates/cal-osha-core-safety/">Cal/OSHA Core Safety</a>
+            <span class="mobile-menu-label">Employer Tools</span>
+            <a href="/employer-tools/magic-link-deployment/">Magic Link Deployment</a>
+            <a href="/employer-tools/live-audit-dashboard/">Live Audit Dashboard</a>
+            <a href="/employer-tools/five-year-record-vault/">5-Year Record Vault</a>
+            <a href="/resources/">Resources</a>
+            <a href="/faq/">FAQ</a>
+            <a href="/about/">About Us</a>
+            <a href="/login/">Sign in</a>
+            <a class="button" href="/ca-mandates/sb-553/">Buy seats · $9.99</a>
+          </nav>
+        </details>
+      </div>
+    </header>
+    <main id="main-content">
+      {{ content | safe }}
+    </main>
+    <footer class="site-footer">
+      <div class="shell footer-grid">
+        <div>
+          <a class="wordmark wordmark-footer" href="/">
+          <span class="wordmark-mark" aria-hidden="true">V</span>
+          <span class="wordmark-type">VERGE<span>Powered by SPADE</span></span>
+          </a>
+          <p>Clear training paths for California security professionals and the teams that rely on them.</p>
+        </div>
+        <div>
+          <h2>Explore</h2>
+          <a href="/training/">Individual training</a>
+          <a href="/employers/">Workforce training</a>
+          <a href="/pricing/">Pricing</a>
+          <a href="/about/">About Verge</a>
+          <a href="/news/">News</a>
+        </div>
+        <div>
+          <h2>Support</h2>
+          <a href="/contact/">Contact us</a>
+          <a href="/resources/">Resources</a>
+          <a href="/certificate/">Verify a certificate</a>
+          <a href="/login/">Learner login</a>
+        </div>
+        <div>
+          <h2>Talk to us</h2>
+          <a href="tel:+18887723301">{{ site.phone }}</a>
+          <a href="mailto:{{ site.email }}">{{ site.email }}</a>
+          <p>Monday to Friday<br>9:00 AM to 5:00 PM PT</p>
+        </div>
+      </div>
+      <div class="shell footer-bottom">
+        <span>© 2026 Verge Academy. All rights reserved.</span>
+        <span><a href="/privacy/">Privacy</a><a href="/terms/">Terms</a></span>
+      </div>
+    </footer>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/ScrollTrigger.min.js"></script>
+    <script>
+      (function () {
+        if (!window.gsap || !window.ScrollTrigger || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+
+        gsap.registerPlugin(ScrollTrigger);
+
+        const hero = document.querySelector('.brand-hero');
+        const heroImage = document.querySelector('.brand-hero-image img');
+        if (hero && heroImage) {
+          gsap.to(heroImage, {
+            yPercent: 10,
+            ease: 'none',
+            scrollTrigger: { trigger: hero, start: 'top top', end: 'bottom top', scrub: true }
+          });
+        }
+
+        const method = document.querySelector('.brand-method');
+        const methodImage = method && method.querySelector('.brand-method-image');
+        const methodContent = method && method.querySelector('.brand-method-content');
+        if (method && methodImage && methodContent) {
+          gsap.from(methodImage, { scrollTrigger: { trigger: method, start: 'top 70%' }, x: -48, opacity: 0, duration: .7, ease: 'power3.out' });
+          gsap.from(methodContent, { scrollTrigger: { trigger: method, start: 'top 70%' }, x: 48, opacity: 0, duration: .7, ease: 'power3.out' });
+        }
+
+        gsap.utils.toArray('.button').forEach(function (button) {
+          button.addEventListener('mouseenter', function () { gsap.to(button, { scale: 1.02, y: -1, duration: .2, ease: 'power2.out' }); });
+          button.addEventListener('mouseleave', function () { gsap.to(button, { scale: 1, y: 0, duration: .2, ease: 'power2.out' }); });
+        });
+      }());
+    </script>
+  </body>
+</html>

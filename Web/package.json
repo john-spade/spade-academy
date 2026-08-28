@@ -1,0 +1,14 @@
+{
+  "name": "@spade/web",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Verge marketing website",
+  "scripts": {
+    "dev": "eleventy --serve",
+    "build": "eleventy",
+    "clean": "eleventy --clean"
+  },
+  "devDependencies": {
+    "@11ty/eleventy": "^3.1.6"
+  }
+}

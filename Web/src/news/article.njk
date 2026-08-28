@@ -1,0 +1,11 @@
+---
+pagination:
+  data: editorial.news
+  size: 1
+  alias: article
+permalink: "news/{{ article.slug }}/"
+layout: layout.njk
+title: "{{ article.title }}"
+description: "{{ article.summary }}"
+---
+<article class="editorial-article"><header class="shell editorial-article-header"><a class="back-link" href="/news/">Back to news</a><span class="eyebrow">{{ article.category }}</span><p class="article-date">{{ article.date }}</p><h1>{{ article.title }}</h1><p class="editorial-lede">{{ article.summary }}</p></header><div class="shell editorial-article-content">{% for paragraph in article.body %}<p>{{ paragraph }}</p>{% endfor %}<aside class="source-note"><span>Original source</span><a href="{{ article.sourceUrl }}" rel="noopener">{{ article.sourceLabel }}</a></aside></div></article>

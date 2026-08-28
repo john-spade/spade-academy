@@ -1,0 +1,169 @@
+.certificate-page {
+    min-height: 100vh;
+    background-color: #1a1a2e;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 2rem;
+}
+
+.certificate-loading,
+.certificate-error {
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.5rem;
+    color: #d97706;
+    background-color: #1a1a2e;
+}
+
+.certificate-actions {
+    display: flex;
+    gap: 1rem;
+    margin-bottom: 2rem;
+    z-index: 10;
+}
+
+.certificate-container {
+    position: relative;
+    width: 1024px;
+    height: auto;
+    aspect-ratio: 1024 / 768;
+    box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5);
+    border-radius: 4px;
+    overflow: hidden;
+}
+
+.certificate-bg-image {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+
+.certificate-overlay {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    display: flex;
+    flex-direction: column;
+    pointer-events: none;
+}
+
+/* Recipient Name - positioned in the center area below "THIS CERTIFICATE IS PRESENTED TO" */
+.certificate-recipient {
+    position: absolute;
+    top: 44%;
+    left: 50%;
+    transform: translateX(-50%);
+    text-align: center;
+    width: 80%;
+}
+
+.recipient-name {
+    font-family: 'Georgia', 'Times New Roman', serif;
+    font-size: 2.8rem;
+    font-weight: 700;
+    color: #1a1a1a;
+    margin: 0;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.1);
+}
+
+/* Certificate Number - positioned at bottom left above "Certificate #" line */
+.certificate-number {
+    position: absolute;
+    bottom: 11%;
+    left: 6%;
+    font-family: 'Arial', sans-serif;
+    font-size: 0.95rem;
+    font-weight: 600;
+    color: #1a1a1a;
+    letter-spacing: 1px;
+}
+
+/* Print Styles */
+@media print {
+    @page {
+        size: landscape;
+        margin: 0;
+    }
+
+    body {
+        margin: 0;
+        background: white;
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+    }
+
+    .certificate-page {
+        padding: 0;
+        background: white;
+        height: 100vh;
+        width: 100vw;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+    }
+
+    .no-print {
+        display: none !important;
+    }
+
+    .certificate-container {
+        box-shadow: none;
+        width: 100%;
+        max-width: 100vw;
+        height: auto;
+        max-height: 100vh;
+        border-radius: 0;
+    }
+
+    .certificate-bg-image {
+        width: 100%;
+        height: auto;
+    }
+}
+
+/* Responsive adjustments */
+@media (max-width: 1100px) {
+    .certificate-container {
+        width: 90vw;
+    }
+
+    .recipient-name {
+        font-size: 2.2rem;
+    }
+
+    .certificate-number {
+        font-size: 0.8rem;
+    }
+}
+
+@media (max-width: 768px) {
+    .certificate-page {
+        padding: 1rem;
+    }
+
+    .certificate-actions {
+        flex-direction: column;
+        width: 100%;
+    }
+
+    .certificate-actions .btn {
+        width: 100%;
+        justify-content: center;
+    }
+
+    .recipient-name {
+        font-size: 1.6rem;
+    }
+
+    .certificate-number {
+        font-size: 0.7rem;
+    }
+}
