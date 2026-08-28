@@ -10,8 +10,8 @@
   // Marketing and dashboard are separate applications. The session handoff
   // uses a URL fragment, which is not sent to servers or referrer headers.
   window.VERGE_PORTAL_URL = isLocal
-    ? 'http://localhost:5173/guard/dashboard'
-    : 'https://spade-academy-frontend-production.up.railway.app/guard/dashboard';
+    ? 'http://localhost:5173/'
+    : 'https://spade-academy-frontend-production.up.railway.app/';
 
   var TOKEN_KEY = 'verge_session';
 
