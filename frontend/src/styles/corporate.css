@@ -1,0 +1,206 @@
+/* Employer-side screens: roster, written plan, questions, records. */
+
+.two-column {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+    gap: 20px;
+    align-items: start;
+}
+
+.head-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+
+/* Wide tables scroll inside their own container, never the page body. */
+.scroller { overflow-x: auto; }
+
+.data-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 14.5px;
+    min-width: 560px;
+}
+
+.data-table thead th {
+    text-align: left;
+    font-size: 11.5px;
+    letter-spacing: 0.07em;
+    text-transform: uppercase;
+    color: var(--muted, #56626f);
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--rule, #cfd6de);
+    white-space: nowrap;
+    font-weight: 600;
+}
+
+.data-table tbody td,
+.data-table tbody th {
+    padding: 12px 14px;
+    border-bottom: 1px solid var(--rule-soft, #e1e6eb);
+    vertical-align: top;
+    text-align: left;
+    font-weight: 400;
+}
+
+.data-table tbody th { font-weight: 600; }
+.data-table tbody tr:last-child td,
+.data-table tbody tr:last-child th { border-bottom: 0; }
+
+.cell-sub {
+    display: block;
+    font-size: 12.5px;
+    font-weight: 400;
+    color: var(--muted, #56626f);
+    margin-top: 2px;
+}
+
+.cell-bad { color: var(--bad, #a62b22); font-weight: 600; }
+
+.row-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+
+/* Inline percentage meter inside a table cell. */
+.inline-meter {
+    position: relative;
+    background: var(--surface-2, #f5f7f9);
+    border-radius: 3px;
+    height: 18px;
+    min-width: 90px;
+    display: flex;
+    align-items: center;
+}
+
+.inline-meter span {
+    position: absolute;
+    inset: 0 auto 0 0;
+    background: var(--accent-soft, #d9c9a6);
+    border-radius: 3px;
+}
+
+.inline-meter em {
+    position: relative;
+    font-style: normal;
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+    padding-left: 7px;
+    font-weight: 600;
+}
+
+/* Compliance health */
+.health-panel .panel-head { align-items: baseline; }
+
+.health-score {
+    font-size: 30px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+}
+.health-score small { font-size: 14px; font-weight: 500; color: var(--muted, #56626f); }
+.health-score.band-good { color: var(--good, #196448); }
+.health-score.band-attention { color: var(--warn, #8a5b06); }
+.health-score.band-critical { color: var(--bad, #a62b22); }
+
+.factor-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 14px; }
+
+.factor-label {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    font-size: 13.5px;
+    margin-bottom: 5px;
+}
+.factor-points { color: var(--muted, #56626f); font-variant-numeric: tabular-nums; }
+
+.consult-note {
+    display: flex;
+    gap: 12px;
+    margin-top: 20px;
+    padding-top: 16px;
+    border-top: 1px solid var(--rule-soft, #e1e6eb);
+    font-size: 14px;
+}
+.consult-note ul { margin: 6px 0; padding-left: 18px; color: var(--muted, #56626f); }
+.consult-note p { margin: 8px 0 0; color: var(--muted, #56626f); }
+
+/* Forms */
+.form-panel { display: flex; flex-direction: column; gap: 10px; }
+.form-panel label { font-size: 13px; font-weight: 600; display: flex; flex-direction: column; gap: 3px; }
+.form-panel input,
+.form-panel select,
+.form-panel textarea {
+    padding: 10px 12px;
+    border: 1px solid var(--rule, #cfd6de);
+    border-radius: 6px;
+    font: inherit;
+    width: 100%;
+    background: var(--surface, #fff);
+    color: inherit;
+}
+.form-panel textarea { resize: vertical; font-family: ui-monospace, monospace; font-size: 13.5px; }
+.form-copy { color: var(--muted, #56626f); font-size: 14px; margin: 0 0 6px; }
+.form-panel .button { align-self: flex-start; }
+
+.inline-form .field-row {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+    gap: 12px;
+    align-items: end;
+}
+.inline-form .field-row .button { align-self: end; height: 40px; }
+
+/* Manual invite links, shown when mail is not configured. */
+.manual-links ul { list-style: none; margin: 8px 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.manual-links li { display: flex; gap: 10px; align-items: center; justify-content: space-between; font-size: 13.5px; }
+
+/* Question queue */
+.question-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 18px; }
+
+.question {
+    border-bottom: 1px solid var(--rule-soft, #e1e6eb);
+    padding-bottom: 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+.question:last-child { border-bottom: 0; padding-bottom: 0; }
+
+.question-meta { font-size: 13px; display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.question-meta .muted { color: var(--muted, #56626f); }
+
+.question blockquote {
+    margin: 0;
+    padding: 10px 14px;
+    background: var(--surface-2, #f5f7f9);
+    border-left: 3px solid var(--rule, #cfd6de);
+    font-size: 15px;
+    line-height: 1.55;
+}
+
+.question textarea {
+    width: 100%;
+    padding: 10px 12px;
+    border: 1px solid var(--rule, #cfd6de);
+    border-radius: 6px;
+    font: inherit;
+    resize: vertical;
+}
+
+.question .answer {
+    margin: 0;
+    padding: 10px 14px;
+    background: var(--good-bg, #deefe7);
+    border-radius: 6px;
+    font-size: 14.5px;
+}
+
+.question .button { align-self: flex-start; }
+
+.footnote {
+    font-size: 13px;
+    color: var(--muted, #56626f);
+    margin-top: 18px;
+    line-height: 1.55;
+}
+
+@media (max-width: 620px) {
+    .inline-form .field-row { grid-template-columns: 1fr; }
+    .head-actions { width: 100%; }
+    .head-actions .button { flex: 1; justify-content: center; }
+}

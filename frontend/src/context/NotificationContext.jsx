@@ -37,8 +37,15 @@ export const NotificationProvider = ({ children }) => {
     const warning = useCallback((message, title) => showNotification('warning', message, title), [showNotification]);
     const info = useCallback((message, title) => showNotification('info', message, title), [showNotification]);
 
+    // Object form, so call sites can pass a result straight through:
+    //   notify({ type: result.sent > 0 ? 'success' : 'info', message: result.message })
+    const notify = useCallback(
+        ({ type = 'info', message, title } = {}) => showNotification(type, message, title),
+        [showNotification],
+    );
+
     return (
-        <NotificationContext.Provider value={{ showNotification, hideNotification, success, error, warning, info }}>
+        <NotificationContext.Provider value={{ showNotification, hideNotification, notify, success, error, warning, info }}>
             {children}
             <NotificationModal
                 isOpen={notification.isOpen}

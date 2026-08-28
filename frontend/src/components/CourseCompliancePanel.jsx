@@ -1,28 +1,29 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { MessageCircleQuestion, Send, CalendarClock, UserRoundCheck } from 'lucide-react';
-import apiClient from '../lib/api-client';
-import { useAuth } from '../context/AuthContext';
+import api from '../services/api';
+import { errorMessage } from '../lib/api-client';
 
 export function CourseCompliancePanel({ courseId }) {
-    const { user } = useAuth();
     const [data, setData] = useState(null);
     const [question, setQuestion] = useState('');
     const [responses, setResponses] = useState({});
     const [submitting, setSubmitting] = useState(false);
     const [error, setError] = useState('');
 
-    const isAdmin = user?.role === 'ADMIN' || user?.role === 'admin';
-    const load = async () => {
+    // The server decides who may answer; mirror its answer rather than guessing
+    // from the platform role, which excluded employer-side responders.
+    const canRespond = Boolean(data?.canRespond);
+
+    const load = useCallback(async () => {
         if (!courseId) return;
         try {
-            const response = await apiClient.get(`/compliance/courses/${courseId}`);
-            setData(response.data);
+            setData(await api.courseCompliance(courseId));
         } catch (requestError) {
-            setError(requestError.response?.data?.message || 'Compliance details are not available right now.');
+            setError(errorMessage(requestError, 'Compliance details are not available right now.'));
         }
-    };
+    }, [courseId]);
 
-    useEffect(() => { load(); }, [courseId]);
+    useEffect(() => { load(); }, [load]);
 
     const submitQuestion = async (event) => {
         event.preventDefault();
@@ -30,7 +31,7 @@ export function CourseCompliancePanel({ courseId }) {
         setSubmitting(true);
         setError('');
         try {
-            await apiClient.post(`/compliance/courses/${courseId}/questions`, { question: question.trim() });
+            await api.askQuestion(courseId, question.trim());
             setQuestion('');
             await load();
         } catch (requestError) {
@@ -46,7 +47,7 @@ export function CourseCompliancePanel({ courseId }) {
         setSubmitting(true);
         setError('');
         try {
-            await apiClient.post(`/compliance/questions/${questionId}/answer`, { response });
+            await api.answerQuestion(questionId, response);
             setResponses((current) => ({ ...current, [questionId]: '' }));
             await load();
         } catch (requestError) {
@@ -81,7 +82,7 @@ export function CourseCompliancePanel({ courseId }) {
                 </div>
             )}
 
-            {!isAdmin && (
+            {!canRespond && (
                 <form onSubmit={submitQuestion} style={{ marginTop: '16px' }}>
                     <label htmlFor={`company-question-${courseId}`} style={{ display: 'block', fontWeight: 600, marginBottom: '6px' }}>Ask a question</label>
                     <textarea id={`company-question-${courseId}`} value={question} onChange={(event) => setQuestion(event.target.value)} rows={3} required placeholder="Ask about your employer’s workplace-violence prevention plan or this training." style={{ width: '100%', boxSizing: 'border-box', padding: '10px' }} />
@@ -91,10 +92,10 @@ export function CourseCompliancePanel({ courseId }) {
 
             {error && <p className="notice" role="alert">{error}</p>}
             {questions?.length > 0 && <div style={{ marginTop: '18px' }}>
-                <h3 style={{ fontSize: '1rem' }}>{isAdmin ? 'Learner questions' : 'Your questions'}</h3>
+                <h3 style={{ fontSize: '1rem' }}>{canRespond ? 'Learner questions' : 'Your questions'}</h3>
                 {questions.map((item) => <article key={item.id} style={{ marginTop: '10px', paddingTop: '10px', borderTop: '1px solid #dbe3ea' }}>
-                    <strong>{isAdmin && item.learnerName ? `${item.learnerName}: ` : ''}{item.question}</strong>
-                    {item.response ? <p style={{ margin: '6px 0 0' }}><b>Response:</b> {item.response}</p> : isAdmin ? <div style={{ marginTop: '8px' }}><textarea rows={2} value={responses[item.id] || ''} onChange={(event) => setResponses((current) => ({ ...current, [item.id]: event.target.value }))} placeholder="Write the plan-specific response" style={{ width: '100%', boxSizing: 'border-box', padding: '8px' }} /><button type="button" disabled={submitting} onClick={() => submitResponse(item.id)} style={{ marginTop: '6px' }}>Save response</button></div> : <p style={{ margin: '6px 0 0', color: '#64748b' }}>Awaiting a response.</p>}
+                    <strong>{canRespond && item.learnerName ? `${item.learnerName}: ` : ''}{item.question}</strong>
+                    {item.response ? <p style={{ margin: '6px 0 0' }}><b>Response:</b> {item.response}</p> : canRespond ? <div style={{ marginTop: '8px' }}><textarea rows={2} value={responses[item.id] || ''} onChange={(event) => setResponses((current) => ({ ...current, [item.id]: event.target.value }))} placeholder="Write the plan-specific response" style={{ width: '100%', boxSizing: 'border-box', padding: '8px' }} /><button type="button" disabled={submitting} onClick={() => submitResponse(item.id)} style={{ marginTop: '6px' }}>Save response</button></div> : <p style={{ margin: '6px 0 0', color: '#64748b' }}>Awaiting a response.</p>}
                 </article>)}
             </div>}
         </section>

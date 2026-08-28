@@ -1,0 +1,86 @@
+/* Public certificate verification, reached from the printed QR code.
+   Standalone: no app chrome, and readable to someone who has never seen Verge. */
+
+.verify-page {
+    min-height: 100vh;
+    display: grid;
+    place-items: center;
+    padding: 32px 20px;
+    background: #0b1420;
+}
+
+.verify-card {
+    width: 100%;
+    max-width: 520px;
+    background: #fff;
+    color: #0b1420;
+    border-radius: 10px;
+    padding: 36px 32px;
+    text-align: center;
+    box-shadow: 0 18px 48px rgb(0 0 0 / 28%);
+}
+
+.verify-card .brand {
+    margin: 0 0 22px;
+    font-size: 11px;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    color: #9a6e28;
+    font-weight: 700;
+}
+
+.verify-card h1 { font-size: 23px; margin: 14px 0 8px; line-height: 1.25; text-wrap: balance; }
+
+.verify-card .icon.good { color: #196448; }
+.verify-card .icon.warn { color: #8a5b06; }
+.verify-card .icon.bad { color: #a62b22; }
+
+.verify-status { color: #56626f; }
+
+.verify-details {
+    margin: 24px 0 0;
+    text-align: left;
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    border-top: 1px solid #e1e6eb;
+}
+
+.verify-details > div {
+    display: flex;
+    justify-content: space-between;
+    gap: 18px;
+    padding: 11px 0;
+    border-bottom: 1px solid #e1e6eb;
+    font-size: 14.5px;
+}
+
+.verify-details dt { color: #56626f; flex-shrink: 0; }
+.verify-details dd { margin: 0; text-align: right; font-weight: 600; }
+.verify-details code { font-family: ui-monospace, monospace; font-size: 13px; }
+
+.verify-note {
+    margin: 18px 0 0;
+    padding: 11px 14px;
+    background: #f8ebd4;
+    color: #8a5b06;
+    border-radius: 6px;
+    font-size: 14px;
+    text-align: left;
+}
+
+.verify-footer {
+    margin: 26px 0 0;
+    padding-top: 16px;
+    border-top: 1px solid #e1e6eb;
+    font-size: 12px;
+    line-height: 1.55;
+    color: #8894a1;
+    text-align: left;
+}
+
+@media (max-width: 520px) {
+    .verify-card { padding: 28px 22px; }
+    .verify-details > div { flex-direction: column; gap: 2px; }
+    .verify-details dd { text-align: left; }
+}

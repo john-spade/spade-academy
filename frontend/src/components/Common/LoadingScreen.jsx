@@ -1,15 +1,11 @@
 import React from 'react';
-import '../../styles/guardDashboard.css'; // Reusing existing styles for now or create new ones
+import '../../styles/loading.css';
 
-export const LoadingScreen = ({ message = "Loading..." }) => {
-    return (
-        <div className="guard-loading" style={{ position: 'fixed', inset: 0, zIndex: 9999 }}>
-            <div className="loading-container">
-                <div className="loading-spinner-large"></div>
-                {/* Using a generic icon/logo if image path is tricky, but reusing existing logic */}
-                <img src="/SPADE Academy Logo.jpeg" alt="Spade" className="loading-logo" onError={(e) => e.target.style.display = 'none'} />
-            </div>
-            <p>{message}</p>
-        </div>
-    );
-};
+export const LoadingScreen = ({ message = 'Loading…' }) => (
+    <div className="loading-screen" role="status" aria-live="polite">
+        <span className="loading-spinner" aria-hidden="true" />
+        <p>{message}</p>
+    </div>
+);
+
+export default LoadingScreen;

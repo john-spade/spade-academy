@@ -1,98 +1,125 @@
-import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
+import React, { Suspense, lazy } from 'react';
+import { BrowserRouter as Router, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { NotificationProvider } from './context/NotificationContext';
 import { MainLayout } from './components/Layout/MainLayout';
-import { LoginPage } from './pages/LoginPage';
-import { DashboardPage } from './pages/DashboardPage';
-import { CoursesPage } from './pages/CoursesPage';
-import { CourseDetailPage } from './pages/CourseDetailPage';
-import LessonPlayerPage from './pages/LessonPlayerPage';
-import { CertificatePage } from './pages/CertificatePage';
-import { StudentsPage } from './pages/StudentsPage';
-import { StudentProfilePage } from './pages/StudentProfilePage';
-import { GuardDashboardPage } from './pages/GuardDashboardPage';
-import { UsersPage } from './pages/UsersPage';
-import { TrainingPage } from './pages/TrainingPage';
-import { AdminCertificatesPage } from './pages/AdminCertificatesPage';
 import { LoadingScreen } from './components/Common/LoadingScreen';
 import './styles/global.css';
 
-// Protected Route for Admin
-const AdminRoute = ({ children }) => {
-  const { user, loading } = useAuth();
+// Code splitting: the bundle was a single 737 kB chunk, which is a poor deal
+// for the deskless employees this product is aimed at.
+const LoginPage = lazy(() => import('./pages/LoginPage').then((m) => ({ default: m.LoginPage })));
+const AcceptInvitePage = lazy(() => import('./pages/AcceptInvitePage'));
+const ResetPasswordPage = lazy(() => import('./pages/ResetPasswordPage'));
+const ForgotPasswordPage = lazy(() => import('./pages/ForgotPasswordPage'));
+const VerifyCertificatePage = lazy(() => import('./pages/VerifyCertificatePage'));
+const SetPasswordPage = lazy(() => import('./pages/SetPasswordPage'));
 
-  if (loading) return <LoadingScreen message="Verifying session..." />;
-  if (!user) return <Navigate to="/login" replace />;
-  if (user.role !== 'admin') return <Navigate to="/guard/dashboard" replace />;
+const PersonalDashboardPage = lazy(() => import('./pages/PersonalDashboardPage'));
+const CorporateDashboardPage = lazy(() => import('./pages/CorporateDashboardPage'));
+const PlanReviewPage = lazy(() => import('./pages/PlanReviewPage'));
+const CatalogPage = lazy(() => import('./pages/CatalogPage'));
+const CourseDetailPage = lazy(() => import('./pages/CourseDetailPage').then((m) => ({ default: m.CourseDetailPage })));
+const LessonPlayerPage = lazy(() => import('./pages/LessonPlayerPage'));
+const CertificatePage = lazy(() => import('./pages/CertificatePage').then((m) => ({ default: m.CertificatePage })));
 
-  return children;
+const EmployerRosterPage = lazy(() => import('./pages/EmployerRosterPage'));
+const EmployerPlanPage = lazy(() => import('./pages/EmployerPlanPage'));
+const EmployerQuestionsPage = lazy(() => import('./pages/EmployerQuestionsPage'));
+const EmployerRecordsPage = lazy(() => import('./pages/EmployerRecordsPage'));
+
+const PlatformUsersPage = lazy(() => import('./pages/UsersPage').then((m) => ({ default: m.UsersPage })));
+const PlatformCoursesPage = lazy(() => import('./pages/CoursesPage').then((m) => ({ default: m.CoursesPage })));
+const PlatformStatsPage = lazy(() => import('./pages/PlatformStatsPage'));
+
+/** Any signed-in account. Invited accounts are pushed to password setup first. */
+const RequireAuth = ({ children }) => {
+    const { user, loading, needsPasswordSetup } = useAuth();
+    const location = useLocation();
+
+    if (loading) return <LoadingScreen message="Checking your session…" />;
+    if (!user) return <Navigate to="/login" replace state={{ from: location }} />;
+    if (needsPasswordSetup && location.pathname !== '/set-password') {
+        return <Navigate to="/set-password" replace />;
+    }
+    return children;
 };
 
-// Protected Route for Guards
-const GuardRoute = ({ children }) => {
-  const { user, loading } = useAuth();
+/** Employer-side routes: owners, admins, managers, knowledgeable contacts. */
+const RequireEmployer = ({ children, managerOnly = false }) => {
+    const { loading, isEmployer, canManageWorkforce } = useAuth();
+    if (loading) return <LoadingScreen message="Checking your session…" />;
+    const allowed = managerOnly ? canManageWorkforce : isEmployer;
+    return allowed ? children : <Navigate to="/" replace />;
+};
 
-  if (loading) return <LoadingScreen message="Loading detailed profile..." />;
-  if (!user) return <Navigate to="/login" replace />;
-
-  return children;
+/** Verge staff only. */
+const RequirePlatformAdmin = ({ children }) => {
+    const { loading, isPlatformAdmin } = useAuth();
+    if (loading) return <LoadingScreen message="Checking your session…" />;
+    return isPlatformAdmin ? children : <Navigate to="/" replace />;
 };
 
 function AppRoutes() {
-  const { user } = useAuth();
+    const { user, loading } = useAuth();
 
-  return (
-    <Routes>
-      {/* Login Route */}
-      <Route path="/login" element={
-        user ? (
-          user.role === 'admin' ? <Navigate to="/" replace /> : <Navigate to="/guard/dashboard" replace />
-        ) : (
-          <LoginPage />
-        )
-      } />
+    return (
+        <Suspense fallback={<LoadingScreen message="Loading…" />}>
+            <Routes>
+                {/* Public */}
+                <Route
+                    path="/login"
+                    element={loading ? <LoadingScreen /> : user ? <Navigate to="/" replace /> : <LoginPage />}
+                />
+                <Route path="/accept-invite" element={<AcceptInvitePage />} />
+                <Route path="/reset-password" element={<ResetPasswordPage />} />
+                <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+                {/* Reached from the QR code printed on every certificate. */}
+                <Route path="/verify-certificate/:code" element={<VerifyCertificatePage />} />
 
-      {/* Guard Routes */}
-      <Route path="/guard/dashboard" element={<GuardRoute><GuardDashboardPage /></GuardRoute>} />
-      <Route path="/guard/course/:courseSlug" element={<GuardRoute><CourseDetailPage /></GuardRoute>} />
-      <Route path="/guard/dashboard/:lessonSlug" element={<GuardRoute><LessonPlayerPage /></GuardRoute>} />
-      <Route path="/guard/certificate/:courseSlug" element={<GuardRoute><CertificatePage /></GuardRoute>} />
+                {/* Signed in, but still holding a placeholder credential. */}
+                <Route
+                    path="/set-password"
+                    element={loading ? <LoadingScreen /> : user ? <SetPasswordPage /> : <Navigate to="/login" replace />}
+                />
 
-      {/* Admin Routes */}
-      <Route path="/" element={
-        <AdminRoute>
-          <MainLayout />
-        </AdminRoute>
-      }>
-        <Route index element={<DashboardPage />} />
-        <Route path="courses" element={<CoursesPage />} />
-        <Route path="courses/:courseSlug" element={<CourseDetailPage />} />
-        <Route path="courses/:courseSlug/:lessonSlug" element={<LessonPlayerPage />} />
-        {/* Legacy route kept for safety, but primary navigation should use the one above */}
-        <Route path="lessons/:lessonSlug" element={<LessonPlayerPage />} />
-        <Route path="students" element={<StudentsPage />} />
-        <Route path="students/:id" element={<StudentProfilePage />} />
-        <Route path="users" element={<UsersPage />} />
-        <Route path="certificates" element={<AdminCertificatesPage />} />
-        <Route path="settings" element={<div>Settings Page</div>} />
-      </Route>
+                {/* Signed in */}
+                <Route path="/" element={<RequireAuth><MainLayout /></RequireAuth>}>
+                    {/* Personal: the signed-in person's own training. */}
+                    <Route index element={<PersonalDashboardPage />} />
+                    <Route path="plan" element={<PlanReviewPage />} />
+                    <Route path="catalog" element={<CatalogPage />} />
+                    <Route path="training/:courseId" element={<CourseDetailPage />} />
+                    <Route path="training/:courseId/:lessonSlug" element={<LessonPlayerPage />} />
+                    <Route path="certificates/:certCode" element={<CertificatePage />} />
 
-      {/* Default - redirect to guard dashboard */}
-      <Route path="*" element={<Navigate to="/guard/dashboard" replace />} />
-    </Routes>
-  );
+                    {/* Corporate: the employer's workforce. */}
+                    <Route path="employer" element={<RequireEmployer><CorporateDashboardPage /></RequireEmployer>} />
+                    <Route path="employer/roster" element={<RequireEmployer managerOnly><EmployerRosterPage /></RequireEmployer>} />
+                    <Route path="employer/plan" element={<RequireEmployer><EmployerPlanPage /></RequireEmployer>} />
+                    <Route path="employer/questions" element={<RequireEmployer><EmployerQuestionsPage /></RequireEmployer>} />
+                    <Route path="employer/records" element={<RequireEmployer managerOnly><EmployerRecordsPage /></RequireEmployer>} />
+
+                    {/* Verge staff. */}
+                    <Route path="platform" element={<RequirePlatformAdmin><PlatformStatsPage /></RequirePlatformAdmin>} />
+                    <Route path="platform/courses" element={<RequirePlatformAdmin><PlatformCoursesPage /></RequirePlatformAdmin>} />
+                    <Route path="platform/users" element={<RequirePlatformAdmin><PlatformUsersPage /></RequirePlatformAdmin>} />
+                </Route>
+
+                <Route path="*" element={<Navigate to="/" replace />} />
+            </Routes>
+        </Suspense>
+    );
 }
 
-function App() {
-  return (
-    <AuthProvider>
-      <NotificationProvider>
-        <Router>
-          <AppRoutes />
-        </Router>
-      </NotificationProvider>
-    </AuthProvider>
-  );
+export default function App() {
+    return (
+        <AuthProvider>
+            <NotificationProvider>
+                <Router>
+                    <AppRoutes />
+                </Router>
+            </NotificationProvider>
+        </AuthProvider>
+    );
 }
-
-export default App;

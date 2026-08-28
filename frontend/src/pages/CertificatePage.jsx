@@ -83,11 +83,6 @@ export const CertificatePage = () => {
     if (loading) return <div className="certificate-loading">Loading certificate...</div>;
     if (!course) return <div className="certificate-error">Certificate not found</div>;
 
-    const completionDate = new Date().toLocaleDateString('en-US', {
-        year: 'numeric',
-        month: 'long',
-        day: 'numeric'
-    });
 
     const recipientName = targetUser?.name || targetUser?.username || 'Guard Name';
 

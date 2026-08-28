@@ -1,106 +1,130 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useMemo } from 'react';
+import api from '../services/api';
+import { readSession, writeSession, clearSession } from '../lib/api-client';
 
 const AuthContext = createContext(null);
 
+/** Member roles that may open the employer (corporate) side of the product. */
+const EMPLOYER_ROLES = ['OWNER', 'ADMIN', 'MANAGER', 'KNOWLEDGEABLE_CONTACT'];
+/** Member roles that may change rosters, plans, and assignments. */
+const EMPLOYER_MANAGER_ROLES = ['OWNER', 'ADMIN', 'MANAGER'];
+
 export const AuthProvider = ({ children }) => {
     const [user, setUser] = useState(null);
+    const [organization, setOrganization] = useState(null);
     const [loading, setLoading] = useState(true);
 
-    // Cache key
-    const CACHE_KEY = 'spade_user_cache';
-
-    const importVergeSession = () => {
+    /**
+     * The marketing site hands a session over in the URL fragment, which is
+     * never sent to a server or included in a referrer header.
+     */
+    const importHandoff = useCallback(() => {
         const hash = new URLSearchParams(window.location.hash.slice(1));
         const encoded = hash.get('verge-session');
         if (!encoded) return null;
 
         try {
-            const handoff = JSON.parse(decodeURIComponent(escape(atob(encoded))));
-            if (!handoff.accessToken || !handoff.user) return null;
-
-            const portalUser = {
-                ...handoff.user,
-                role: String(handoff.user.role || 'GUARD').toLowerCase(),
-                token: handoff.accessToken,
-                refreshToken: handoff.refreshToken || null,
-            };
-            localStorage.setItem(CACHE_KEY, JSON.stringify(portalUser));
-            window.history.replaceState(null, '', window.location.pathname + window.location.search);
-            return portalUser;
+            const payload = JSON.parse(decodeURIComponent(escape(atob(encoded))));
+            if (!payload.accessToken || !payload.user) return null;
+            writeSession({
+                accessToken: payload.accessToken,
+                refreshToken: payload.refreshToken ?? null,
+                user: payload.user,
+            });
+            return payload.user;
         } catch (error) {
-            console.error('Could not import the Verge portal session', error);
-            window.history.replaceState(null, '', window.location.pathname + window.location.search);
+            console.error('Could not read the session handed over from the website', error);
             return null;
-        }
-    };
-
-
-    const checkUserStatus = async () => {
-        try {
-            const handedOffUser = importVergeSession();
-            if (handedOffUser) {
-                setUser(handedOffUser);
-            } else {
-                // Optimistic load from the dashboard application's own cache.
-                const cached = localStorage.getItem(CACHE_KEY);
-                if (cached) {
-                const sessionUser = JSON.parse(cached);
-
-                // Verify user still exists in DB (optional security check)
-                // Since `api` is defined in services, we might need to import it or valid manually
-                // We'll trust cache for speed, but could re-fetch.
-                // Let's assume cache is valid for now to avoid circular dependency if api depends on auth? 
-                // No, AuthContext depends on api usually. But api is imported in components.
-                // We can import api here.
-
-                setUser(sessionUser);
-                }
-            }
-        } catch (error) {
-            console.error("Auth check error", error);
-            localStorage.removeItem(CACHE_KEY);
-            setUser(null);
         } finally {
-            setLoading(false);
+            window.history.replaceState(null, '', window.location.pathname + window.location.search);
         }
-    };
-
-    useEffect(() => {
-        checkUserStatus();
     }, []);
 
-    const login = (userData) => {
-        setUser(userData);
-        localStorage.setItem(CACHE_KEY, JSON.stringify(userData));
-    };
+    const loadProfile = useCallback(async () => {
+        try {
+            const profile = await api.me();
+            setUser(profile);
+            setOrganization(profile.organization ?? null);
 
-    const logout = async () => {
-        // For custom auth, we just clear client state. 
-        // If we were using Appwrite Sessions, we'd call account.deleteSession('current') here, 
-        // but we can't because we never created a valid Appwrite session with the legacy password.
+            const session = readSession();
+            if (session) writeSession({ ...session, user: profile });
+            return profile;
+        } catch {
+            clearSession();
+            setUser(null);
+            setOrganization(null);
+            return null;
+        }
+    }, []);
+
+    useEffect(() => {
+        let cancelled = false;
+
+        (async () => {
+            importHandoff();
+            const session = readSession();
+
+            if (!session?.accessToken) {
+                if (!cancelled) setLoading(false);
+                return;
+            }
+
+            // Render immediately from the cached user, then confirm against the
+            // server so a revoked account cannot keep working from cache.
+            if (!cancelled && session.user) setUser(session.user);
+            await loadProfile();
+            if (!cancelled) setLoading(false);
+        })();
+
+        return () => { cancelled = true; };
+    }, [importHandoff, loadProfile]);
+
+    const login = useCallback((payload) => {
+        writeSession({
+            accessToken: payload.accessToken,
+            refreshToken: payload.refreshToken ?? null,
+            user: payload.user,
+        });
+        setUser(payload.user);
+        setOrganization(payload.organization ?? null);
+    }, []);
+
+    const logout = useCallback(() => {
+        clearSession();
         setUser(null);
-        localStorage.removeItem(CACHE_KEY);
-    };
+        setOrganization(null);
+    }, []);
 
-    const isAdmin = () => {
-        return user?.role === 'admin';
-    };
+    const value = useMemo(() => {
+        const memberRole = user?.memberRole ?? null;
 
-    const isGuard = () => {
-        return user?.role === 'user' || user?.role === 'guard';
-    };
+        return {
+            user,
+            organization,
+            loading,
+            login,
+            logout,
+            refreshProfile: loadProfile,
 
-    return (
-        <AuthContext.Provider value={{ user, login, logout, loading, isAdmin, isGuard, checkUserStatus }}>
-            {children}
-        </AuthContext.Provider>
-    );
+            /** Verge staff, not an employer administrator. */
+            isPlatformAdmin: user?.role === 'ADMIN',
+            /** Belongs to an employer and may open the corporate dashboard. */
+            isEmployer: Boolean(user?.organizationId) && EMPLOYER_ROLES.includes(memberRole),
+            /** May change rosters, assignments, and the written plan. */
+            canManageWorkforce: Boolean(user?.organizationId) && EMPLOYER_MANAGER_ROLES.includes(memberRole),
+            /** May answer employee questions about the employer's plan. */
+            canAnswerQuestions: Boolean(user?.organizationId) && EMPLOYER_ROLES.includes(memberRole),
+            /** Invited accounts must choose a password before anything else. */
+            needsPasswordSetup: Boolean(user?.mustChangePassword),
+            memberRole,
+        };
+    }, [user, organization, loading, login, logout, loadProfile]);
+
+    return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 };
 
 export const useAuth = () => {
     const context = useContext(AuthContext);
-    if (!context) {
-        throw new Error('useAuth must be used within an AuthProvider');
-    }
+    if (!context) throw new Error('useAuth must be used within an AuthProvider');
     return context;
 };

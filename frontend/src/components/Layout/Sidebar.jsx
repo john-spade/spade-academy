@@ -1,81 +1,86 @@
 import React from 'react';
 import { NavLink } from 'react-router-dom';
-import { LayoutDashboard, BookOpen, Users, Award, Settings, UserPlus, LogOut } from 'lucide-react';
+import {
+    LayoutDashboard, BookOpen, Award, LogOut, Users, FileText,
+    MessageSquare, Building2, ShieldCheck, Archive, Library,
+} from 'lucide-react';
 import { useSidebar } from './MainLayout';
 import { useAuth } from '../../context/AuthContext';
 
+const NavItem = ({ to, icon: Icon, label, collapsed, end = false }) => (
+    <NavLink to={to} end={end} className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`} title={collapsed ? label : undefined}>
+        <Icon size={20} aria-hidden="true" />
+        {!collapsed && <span>{label}</span>}
+    </NavLink>
+);
+
+/**
+ * Navigation is grouped by what the person is doing, not by their job title:
+ * "Your training" is the same for everyone, and the employer group appears
+ * only for accounts that actually manage a workforce.
+ */
 export const Sidebar = () => {
-    const { sidebarCollapsed, setSidebarCollapsed } = useSidebar();
-    const { user, logout } = useAuth();
+    const { sidebarCollapsed } = useSidebar();
+    const { user, organization, logout, isEmployer, canManageWorkforce, isPlatformAdmin, memberRole } = useAuth();
+    const collapsed = sidebarCollapsed;
 
-    // Get user initials for avatar
-    const getInitials = (name) => {
-        if (!name) return 'U';
-        return name.split(' ').map(n => n[0]).join('').toUpperCase().slice(0, 2);
-    };
-
-    const handleSignOut = () => {
-        logout();
-    };
+    const roleLabel = isPlatformAdmin
+        ? 'Verge staff'
+        : memberRole === 'OWNER' ? 'Owner'
+            : memberRole === 'ADMIN' ? 'Administrator'
+                : memberRole === 'MANAGER' ? 'Manager'
+                    : memberRole === 'KNOWLEDGEABLE_CONTACT' ? 'Knowledgeable contact'
+                        : 'Employee';
 
     return (
-        <aside className={`sidebar ${sidebarCollapsed ? 'collapsed' : ''}`}>
+        <aside className={`sidebar ${collapsed ? 'collapsed' : ''}`}>
             <div className="brand">
-                {!sidebarCollapsed && <span className="brand-name">SPADE ACADEMY</span>}
+                {!collapsed && <span className="brand-name">VERGE ACADEMY</span>}
             </div>
 
+            <nav className="nav-links" aria-label="Main">
+                {!collapsed && <p className="nav-group">Your training</p>}
+                <NavItem to="/" end icon={LayoutDashboard} label="My training" collapsed={collapsed} />
+                <NavItem to="/catalog" icon={Library} label="Course catalog" collapsed={collapsed} />
+                {organization && <NavItem to="/plan" icon={FileText} label="Workplace plan" collapsed={collapsed} />}
 
+                {isEmployer && (
+                    <>
+                        {!collapsed && <p className="nav-group">{organization?.name || 'Your organization'}</p>}
+                        <NavItem to="/employer" end icon={Building2} label="Workforce" collapsed={collapsed} />
+                        {canManageWorkforce && <NavItem to="/employer/roster" icon={Users} label="Roster" collapsed={collapsed} />}
+                        <NavItem to="/employer/plan" icon={ShieldCheck} label="Written plan" collapsed={collapsed} />
+                        <NavItem to="/employer/questions" icon={MessageSquare} label="Questions" collapsed={collapsed} />
+                        {canManageWorkforce && <NavItem to="/employer/records" icon={Archive} label="Records" collapsed={collapsed} />}
+                    </>
+                )}
 
-            <nav className="nav-links">
-                <NavLink to="/" className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}>
-                    <LayoutDashboard size={20} />
-                    {!sidebarCollapsed && <span>Dashboard</span>}
-                </NavLink>
-
-                <NavLink to="/courses" className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}>
-                    <BookOpen size={20} />
-                    {!sidebarCollapsed && <span>Courses</span>}
-                </NavLink>
-
-                <NavLink to="/students" className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}>
-                    <Users size={20} />
-                    {!sidebarCollapsed && <span>Guards</span>}
-                </NavLink>
-
-                <NavLink to="/users" className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}>
-                    <UserPlus size={20} />
-                    {!sidebarCollapsed && <span>Users</span>}
-                </NavLink>
-
-                <NavLink to="/certificates" className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}>
-                    <Award size={20} />
-                    {!sidebarCollapsed && <span>Certificates</span>}
-                </NavLink>
-
-                <NavLink to="/settings" className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}>
-                    <Settings size={20} />
-                    {!sidebarCollapsed && <span>Settings</span>}
-                </NavLink>
+                {isPlatformAdmin && (
+                    <>
+                        {!collapsed && <p className="nav-group">Verge operations</p>}
+                        <NavItem to="/platform" end icon={LayoutDashboard} label="Overview" collapsed={collapsed} />
+                        <NavItem to="/platform/courses" icon={BookOpen} label="Courses" collapsed={collapsed} />
+                        <NavItem to="/platform/users" icon={Users} label="Accounts" collapsed={collapsed} />
+                    </>
+                )}
             </nav>
 
             <div className="sidebar-user">
-                <div className="user-avatar">
-                    <img
-                        src={`https://ui-avatars.com/api/?name=${encodeURIComponent(user?.name || 'User')}&background=d0a868&color=091018`}
-                        alt="User"
-                    />
+                <div className="user-avatar" aria-hidden="true">
+                    <span>{(user?.fullName ?? 'U').split(' ').map((part) => part[0]).join('').toUpperCase().slice(0, 2)}</span>
                 </div>
-                {!sidebarCollapsed && (
+                {!collapsed && (
                     <div className="user-info">
-                        <span className="user-name">{user?.name || 'User'}</span>
-                        <span className="user-role">{user?.role === 'admin' ? 'Administrator' : 'Guard'}</span>
+                        <span className="user-name">{user?.fullName || 'Signed in'}</span>
+                        <span className="user-role">{roleLabel}</span>
                     </div>
                 )}
-                <button className="signout-btn" onClick={handleSignOut} title="Sign Out">
-                    <LogOut size={18} />
+                <button type="button" className="signout-btn" onClick={logout} aria-label="Sign out" title="Sign out">
+                    <LogOut size={18} aria-hidden="true" />
                 </button>
             </div>
         </aside>
     );
 };
 
+export default Sidebar;

@@ -1,147 +1,145 @@
-
-import React, { useState } from 'react';
-import { CheckCircle, XCircle } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { CheckCircle2, XCircle, AlertTriangle, X } from 'lucide-react';
+import api from '../services/api';
+import { errorMessage } from '../lib/api-client';
 import '../styles/quizModal.css';
 
-// Helper function to parse options from question text
-const parseQuizOptions = (question) => {
-    // Check for True/False pattern
-    if (/true\s*(or|\/)\s*false/i.test(question)) {
-        return {
-            questionText: question.replace(/\n+$/, ''),
-            options: [
-                { key: 'True', label: 'True' },
-                { key: 'False', label: 'False' }
-            ],
-            isMultipleChoice: true
-        };
-    }
-
-    // Check for A, B, C format (e.g., "A. Option" or "A) Option" or just "A. ...")
-    const optionRegex = /^([A-D])[.)]\s*(.+)$/gm;
-    const matches = [...question.matchAll(optionRegex)];
-
-    if (matches.length >= 2) {
-        // Extract the question part (before the options)
-        const firstOptionIndex = question.search(/^[A-D][.)]/m);
-        const questionText = firstOptionIndex > 0
-            ? question.substring(0, firstOptionIndex).trim().replace(/<br>/gi, ' ')
-            : question.split('\n')[0].trim();
-
-        const options = matches.map(match => ({
-            key: match[1], // A, B, C, D
-            label: `${match[1]}. ${match[2].trim()}`
-        }));
-
-        return {
-            questionText,
-            options,
-            isMultipleChoice: true
-        };
-    }
-
-    // No options found - return original question (fallback to text input)
-    return {
-        questionText: question,
-        options: [],
-        isMultipleChoice: false
-    };
-};
-
-export const QuizModal = ({ isOpen, quizzes, onSubmit }) => {
+/**
+ * Module assessment.
+ *
+ * Questions arrive already structured from the API, with the correct answers
+ * stripped server-side — the previous version parsed options out of the
+ * question text, which is why answer keys had to be shipped to the browser.
+ */
+export function QuizModal({ moduleId, onClose, onPassed }) {
+    const [quiz, setQuiz] = useState(null);
     const [answers, setAnswers] = useState({});
-    const [error, setError] = useState('');
+    const [result, setResult] = useState(null);
+    const [error, setError] = useState(null);
+    const [submitting, setSubmitting] = useState(false);
 
-    if (!isOpen || !quizzes || quizzes.length === 0) return null;
+    useEffect(() => {
+        let cancelled = false;
+        api.getModuleQuiz(moduleId)
+            .then((data) => { if (!cancelled) setQuiz(data); })
+            .catch((err) => { if (!cancelled) setError(errorMessage(err, 'We could not load the assessment.')); });
+        return () => { cancelled = true; };
+    }, [moduleId]);
 
-    const handleSubmit = (e) => {
-        e.preventDefault();
-
-        // Validate all answered
-        if (Object.keys(answers).length < quizzes.length) {
-            setError('Please answer all questions before submitting.');
+    const handleSubmit = async (event) => {
+        event.preventDefault();
+        const unanswered = quiz.questions.filter((question) => !answers[question.id]);
+        if (unanswered.length > 0) {
+            setError(`Answer all ${quiz.questions.length} questions before submitting.`);
             return;
         }
 
-        // Format answers for API: [{quiz_id: 1, answer: 'A'}, ...]
-        const formattedAnswers = Object.entries(answers).map(([quizId, answer]) => ({
-            quiz_id: quizId,
-            answer
-        }));
-
-        onSubmit(formattedAnswers);
-        setAnswers({});
-        setError('');
-    };
-
-    const handleOptionSelect = (quizId, optionKey) => {
-        setAnswers({ ...answers, [quizId]: optionKey });
-        setError(''); // Clear error when user selects
+        setError(null);
+        setSubmitting(true);
+        try {
+            const payload = quiz.questions.map((question) => ({
+                questionId: question.id,
+                optionId: answers[question.id],
+            }));
+            const outcome = await api.submitModuleQuiz(moduleId, payload);
+            setResult(outcome);
+            if (outcome.passed) setTimeout(() => onPassed?.(), 1600);
+        } catch (err) {
+            setError(errorMessage(err, 'Your answers could not be submitted.'));
+        } finally {
+            setSubmitting(false);
+        }
     };
 
     return (
-        <div className="quiz-modal-overlay">
+        <div className="quiz-overlay" role="dialog" aria-modal="true" aria-label="Module assessment">
             <div className="quiz-modal">
-                <div className="quiz-header">
-                    <h3>Knowledge Check</h3>
-                    <p>Select the correct answer to continue.</p>
-                </div>
+                <button type="button" className="quiz-close" onClick={onClose} aria-label="Close the assessment">
+                    <X size={18} aria-hidden="true" />
+                </button>
 
-                <form onSubmit={handleSubmit} className="quiz-form">
-                    {quizzes.map((quiz, index) => {
-                        const parsed = parseQuizOptions(quiz.question);
-                        const quizId = quiz.id || quiz.$id;
+                {!quiz && !error && <p className="quiz-loading">Loading the assessment…</p>}
 
-                        return (
-                            <div key={quizId} className="quiz-item">
-                                <p className="quiz-question">
-                                    <span className="q-number">{index + 1}.</span>{' '}
-                                    <span dangerouslySetInnerHTML={{
-                                        __html: parsed.questionText.replace(/\n/g, '<br/>')
-                                    }} />
-                                </p>
+                {error && !quiz && (
+                    <div className="quiz-state">
+                        <AlertTriangle size={24} aria-hidden="true" />
+                        <p>{error}</p>
+                    </div>
+                )}
 
-                                {parsed.isMultipleChoice ? (
-                                    <div className="quiz-options-group">
-                                        {parsed.options.map((option) => (
-                                            <label
-                                                key={option.key}
-                                                className={`quiz-option ${answers[quizId] === option.key ? 'selected' : ''}`}
-                                            >
+                {result ? (
+                    <div className={`quiz-result ${result.passed ? 'passed' : 'failed'}`}>
+                        {result.passed
+                            ? <CheckCircle2 size={40} aria-hidden="true" />
+                            : <XCircle size={40} aria-hidden="true" />}
+                        <h2>{result.passed ? 'Passed' : 'Not quite'}</h2>
+                        <p className="quiz-score">You scored {result.score}%. The pass mark is {quiz.passMark}%.</p>
+
+                        {result.wasReset ? (
+                            <p className="quiz-note">
+                                You have used all your attempts, so this course has been reset. Start again from the
+                                first section.
+                            </p>
+                        ) : !result.passed ? (
+                            <>
+                                <p className="quiz-note">Review the material and try again.</p>
+                                <button
+                                    type="button"
+                                    className="button"
+                                    onClick={() => { setResult(null); setAnswers({}); }}
+                                >
+                                    Try again
+                                </button>
+                            </>
+                        ) : null}
+
+                        {(result.passed || result.wasReset) && (
+                            <button type="button" className="button ghost" onClick={onClose}>Close</button>
+                        )}
+                    </div>
+                ) : quiz ? (
+                    <form onSubmit={handleSubmit}>
+                        <h2>Check your understanding</h2>
+                        <p className="quiz-intro">
+                            {quiz.questions.length} question{quiz.questions.length === 1 ? '' : 's'} ·
+                            pass mark {quiz.passMark}%
+                        </p>
+
+                        <ol className="quiz-questions">
+                            {quiz.questions.map((question) => (
+                                <li key={question.id}>
+                                    <fieldset>
+                                        <legend>{question.text}</legend>
+                                        {(Array.isArray(question.options) ? question.options : []).map((option) => (
+                                            <label key={option.id} className="quiz-option">
                                                 <input
                                                     type="radio"
-                                                    name={`quiz-${quizId}`}
-                                                    value={option.key}
-                                                    checked={answers[quizId] === option.key}
-                                                    onChange={() => handleOptionSelect(quizId, option.key)}
+                                                    name={question.id}
+                                                    value={option.id}
+                                                    checked={answers[question.id] === option.id}
+                                                    onChange={() => setAnswers({ ...answers, [question.id]: option.id })}
                                                 />
-                                                <span className="option-indicator"></span>
-                                                <span className="option-text">{option.label}</span>
+                                                <span>{option.text}</span>
                                             </label>
                                         ))}
-                                    </div>
-                                ) : (
-                                    <div className="quiz-input-group">
-                                        <input
-                                            type="text"
-                                            placeholder="Type your answer here..."
-                                            value={answers[quizId] || ''}
-                                            onChange={(e) => setAnswers({ ...answers, [quizId]: e.target.value })}
-                                            className="quiz-text-input"
-                                        />
-                                    </div>
-                                )}
-                            </div>
-                        );
-                    })}
+                                    </fieldset>
+                                </li>
+                            ))}
+                        </ol>
 
-                    {error && <div className="quiz-error">{error}</div>}
+                        {error && <p className="form-error" role="alert">{error}</p>}
 
-                    <button type="submit" className="quiz-submit-btn">
-                        Submit Answer
-                    </button>
-                </form>
+                        <div className="quiz-actions">
+                            <button type="button" className="button ghost" onClick={onClose}>Cancel</button>
+                            <button type="submit" className="button" disabled={submitting}>
+                                {submitting ? 'Submitting…' : 'Submit answers'}
+                            </button>
+                        </div>
+                    </form>
+                ) : null}
             </div>
         </div>
     );
-};
+}
+
+export default QuizModal;

@@ -1,230 +1,150 @@
 import apiClient from '../lib/api-client';
 
+/**
+ * Every path here is checked against backend/src/index.ts.
+ *
+ * The previous version was inherited from the Appwrite build and pointed at
+ * routes that no longer existed (/users, /courses, /dashboard/stats, /lessons,
+ * /todos, /signals), which is why the dashboard rendered but never loaded data.
+ */
 export const api = {
-    // =========== AUTH ===========
-    login: async (email, password) => {
-        try {
-            const response = await apiClient.post('/auth/login', { identifier: email, password });
-            const { user, accessToken, refreshToken } = response.data;
+    // ─────────── auth ───────────
+    login: (identifier, password) =>
+        apiClient.post('/auth/login', { identifier, password }).then((r) => r.data),
 
-            return {
-                ...user,
-                role: String(user.role || 'GUARD').toLowerCase(),
-                $id: user.id, // Compatibility adapter
-                auth_id: 'custom_' + user.id,
-                token: accessToken,
-                refreshToken: refreshToken || null
-            };
-        } catch (error) {
-            console.error("Login failed", error);
-            throw error;
-        }
+    registerPersonal: (payload) =>
+        apiClient.post('/auth/register/personal', payload).then((r) => r.data),
+
+    registerCorporate: (payload) =>
+        apiClient.post('/auth/register/corporate', payload).then((r) => r.data),
+
+    me: () => apiClient.get('/auth/me').then((r) => r.data),
+
+    inspectInvite: (token) => apiClient.get(`/auth/invites/${token}`).then((r) => r.data),
+    acceptInvite: (token, password) =>
+        apiClient.post('/auth/invites/accept', { token, password }).then((r) => r.data),
+
+    forgotPassword: (email) => apiClient.post('/auth/password/forgot', { email }).then((r) => r.data),
+    resetPassword: (token, password) =>
+        apiClient.post('/auth/password/reset', { token, password }).then((r) => r.data),
+    changePassword: (currentPassword, newPassword) =>
+        apiClient.post('/auth/password/change', { currentPassword, newPassword }).then((r) => r.data),
+
+    // ─────────── dashboards ───────────
+    /** The signed-in person's own training. */
+    personalDashboard: () => apiClient.get('/admin/dashboard/me').then((r) => r.data),
+    /** The employer's workforce view. */
+    corporateDashboard: () => apiClient.get('/admin/dashboard/corporate').then((r) => r.data),
+    /** Verge staff overview. */
+    platformStats: () => apiClient.get('/admin/dashboard/stats').then((r) => r.data),
+
+    // ─────────── catalog and enrollment ───────────
+    publishedCourses: () => apiClient.get('/enrollments/courses/published').then((r) => r.data.courses),
+    myEnrollments: () => apiClient.get('/enrollments/me').then((r) => r.data.enrollments),
+    enroll: (courseId) => apiClient.post('/enrollments', { courseId }).then((r) => r.data),
+
+    getCourses: () => apiClient.get('/admin/courses').then((r) => r.data),
+    createCourse: (data) => apiClient.post('/admin/courses', data).then((r) => r.data),
+    updateCourse: (id, data) => apiClient.patch(`/admin/courses/${id}`, data).then((r) => r.data),
+    deleteCourse: (id) => apiClient.delete(`/admin/courses/${id}`).then((r) => r.data),
+
+    // ─────────── modules, lessons, quizzes ───────────
+    getModules: (courseId) => apiClient.get(`/admin/courses/${courseId}/modules`).then((r) => r.data),
+    createModule: (courseId, data) =>
+        apiClient.post(`/admin/courses/${courseId}/modules`, data).then((r) => r.data),
+    updateModule: (id, data) => apiClient.put(`/admin/modules/${id}`, data).then((r) => r.data),
+    deleteModule: (id) => apiClient.delete(`/admin/modules/${id}`).then((r) => r.data),
+
+    getLessons: (moduleId) => apiClient.get(`/admin/modules/${moduleId}/lessons`).then((r) => r.data),
+    createLesson: (moduleId, data) =>
+        apiClient.post(`/admin/modules/${moduleId}/lessons`, data).then((r) => r.data),
+    updateLesson: (moduleId, lessonId, data) =>
+        apiClient.put(`/admin/modules/${moduleId}/lessons/${lessonId}`, data).then((r) => r.data),
+    completeLesson: (lessonId) =>
+        apiClient.post(`/admin/modules/lessons/${lessonId}/complete`).then((r) => r.data),
+
+    getModuleQuiz: (moduleId) => apiClient.get(`/admin/modules/${moduleId}/quiz`).then((r) => r.data),
+    submitModuleQuiz: (moduleId, answers) =>
+        apiClient.post(`/admin/modules/${moduleId}/quiz/submit`, { answers }).then((r) => r.data),
+    updateModuleQuiz: (moduleId, questions) =>
+        apiClient.put(`/admin/modules/${moduleId}/quiz`, { questions }).then((r) => r.data),
+
+    myQuizAttempts: () => apiClient.get('/quizzes/attempts').then((r) => r.data),
+    quizAttempt: (attemptId) => apiClient.get(`/quizzes/attempts/${attemptId}`).then((r) => r.data),
+
+    // ─────────── progress ───────────
+    myProgress: () => apiClient.get('/progress/my-progress').then((r) => r.data),
+    reportWatchProgress: (moduleId, lastPosition) =>
+        apiClient.post('/progress/video-watched', { moduleId, lastPosition }).then((r) => r.data),
+    generateCertificate: (courseId) =>
+        apiClient.post('/progress/generate-certificate', { courseId }).then((r) => r.data),
+
+    // ─────────── certificates ───────────
+    myCertificates: () => apiClient.get('/certificates/my').then((r) => r.data),
+    orgCertificates: () => apiClient.get('/certificates/all').then((r) => r.data),
+    verifyCertificate: (code) => apiClient.get(`/certificates/verify/${code}`).then((r) => r.data),
+
+    // ─────────── compliance ───────────
+    courseCompliance: (courseId) => apiClient.get(`/compliance/courses/${courseId}`).then((r) => r.data),
+    askQuestion: (courseId, question) =>
+        apiClient.post(`/compliance/courses/${courseId}/questions`, { question }).then((r) => r.data),
+    answerQuestion: (questionId, response) =>
+        apiClient.post(`/compliance/questions/${questionId}/answer`, { response }).then((r) => r.data),
+    recordInteractionOffer: (courseId, moduleId) =>
+        apiClient.post(`/compliance/courses/${courseId}/interaction-offer`, { moduleId }).then((r) => r.data),
+    trainingRecords: () => apiClient.get('/compliance/records').then((r) => r.data),
+    complianceHealth: () => apiClient.get('/compliance/health').then((r) => r.data),
+    questionQueue: () => apiClient.get('/compliance/questions').then((r) => r.data),
+    /** Returns the CSV as a Blob so the caller can offer it as a download. */
+    exportRecords: () =>
+        apiClient.get('/compliance/records/export', { responseType: 'blob' }).then((r) => r.data),
+
+    // ─────────── written plan (WVPP) ───────────
+    myPlanRequirement: (courseId) =>
+        apiClient.get('/plans/mine/requirement', { params: courseId ? { courseId } : {} }).then((r) => r.data),
+    acknowledgePlan: (payload) => apiClient.post('/plans/mine/acknowledge', payload).then((r) => r.data),
+    planDocuments: () => apiClient.get('/plans/documents').then((r) => r.data),
+    publishPlanVersion: (payload) => apiClient.post('/plans/documents/versions', payload).then((r) => r.data),
+    acknowledgementReport: () => apiClient.get('/plans/acknowledgements').then((r) => r.data),
+    saveCourseConfig: (courseId, payload) =>
+        apiClient.put(`/plans/courses/${courseId}/config`, payload).then((r) => r.data),
+
+    // ─────────── organization ───────────
+    myOrganization: () => apiClient.get('/orgs/mine').then((r) => r.data),
+    orgMembers: () => apiClient.get('/orgs/mine/members').then((r) => r.data.members),
+    orgCompletions: () => apiClient.get('/orgs/mine/completions').then((r) => r.data.completions),
+    updateOrganization: (payload) => apiClient.patch('/orgs/mine', payload).then((r) => r.data),
+    inviteEmployee: (payload) => apiClient.post('/orgs/mine/invites', payload).then((r) => r.data),
+    resendInvite: (userId) => apiClient.post(`/orgs/mine/invites/${userId}/resend`).then((r) => r.data),
+    removeMember: (userId) => apiClient.delete(`/orgs/mine/members/${userId}`).then((r) => r.data),
+    addKnowledgeableContact: (payload) =>
+        apiClient.post('/orgs/mine/knowledgeable-contact', payload).then((r) => r.data),
+    uploadRoster: (payload) => apiClient.post('/orgs/mine/roster', payload).then((r) => r.data),
+    assignCourse: (payload) => apiClient.post('/orgs/mine/assignments', payload).then((r) => r.data),
+    sendReminders: () => apiClient.post('/orgs/mine/reminders').then((r) => r.data),
+
+    // ─────────── platform staff ───────────
+    getUsers: (params = {}) => apiClient.get('/admin/users', { params }).then((r) => r.data),
+    createUser: (data) => apiClient.post('/admin/users', data).then((r) => r.data),
+    updateUser: (id, data) => apiClient.patch(`/admin/users/${id}`, data).then((r) => r.data),
+    deleteUser: (id) => apiClient.delete(`/admin/users/${id}`).then((r) => r.data),
+
+    // ─────────── notifications ───────────
+    notifications: () => apiClient.get('/notifications').then((r) => r.data),
+    markNotificationsRead: (ids) => apiClient.post('/notifications/mark-read', { ids }).then((r) => r.data),
+
+    // ─────────── uploads ───────────
+    /** kind is one of: video, image, plan. The server enforces role and type. */
+    upload: (file, kind = 'image') => {
+        const form = new FormData();
+        form.append('file', file);
+        return apiClient
+            .post('/upload', form, {
+                params: { kind },
+                headers: { 'Content-Type': 'multipart/form-data' },
+            })
+            .then((r) => r.data);
     },
-
-    getAuthUser: async (id) => {
-        try {
-            const response = await apiClient.get('/auth/me');
-            return response.data;
-        } catch (e) {
-            return null;
-        }
-    },
-
-    // =========== USERS ===========
-    getUsers: async (params = {}) => {
-        const response = await apiClient.get('/users', { params });
-        return response.data;
-    },
-
-    createUser: async (data) => {
-        const response = await apiClient.post('/users', data);
-        return response.data;
-    },
-
-    updateUser: async (id, data) => {
-        const response = await apiClient.put(`/users/${id}`, data);
-        return response.data;
-    },
-
-    deleteUser: async (id) => {
-        const response = await apiClient.delete(`/users/${id}`);
-        return response.data;
-    },
-
-    // =========== DASHBOARD & PROGRESS ===========
-    getGuardDashboard: async (userId) => {
-        try {
-            const response = await apiClient.get('/dashboard/guard');
-            return response.data;
-        } catch (error) {
-            console.error("Error fetching dashboard:", error);
-            throw error;
-        }
-    },
-
-    getDashboardStats: async () => {
-        try {
-            const response = await apiClient.get('/dashboard/stats');
-            return response.data;
-        } catch (error) {
-            console.error("Error fetching dashboard stats:", error);
-            return {
-                active_guards: 0,
-                total_courses: 0,
-                total_certificates: 0,
-                completion_rate: 0
-            };
-        }
-    },
-
-    getUserProgress: async (userId) => {
-        try {
-            const response = await apiClient.get('/progress');
-            return new Set(response.data.filter(p => p.completed).map(p => p.lessonId));
-        } catch (error) {
-            return new Set();
-        }
-    },
-
-    markLessonStarted: async (userId, lessonId) => {
-        try {
-            await apiClient.post('/progress', { lessonId, completed: false });
-            return true;
-        } catch (error) {
-            return false;
-        }
-    },
-
-    markLessonComplete: async (userId, lessonId) => {
-        try {
-            await apiClient.post('/progress', { lessonId, completed: true });
-            return true;
-        } catch (error) {
-            return false;
-        }
-    },
-
-    // =========== COURSES ===========
-    getCourse: async (id) => {
-        const response = await apiClient.get(`/courses/${id}`);
-        return response.data;
-    },
-
-    getCourses: async (params = {}) => {
-        const response = await apiClient.get('/courses');
-        return response.data;
-    },
-
-    createCourse: async (data) => {
-        const response = await apiClient.post('/courses', data);
-        return response.data;
-    },
-
-    updateCourse: async (id, data) => {
-        const response = await apiClient.put(`/courses/${id}`, data);
-        return response.data;
-    },
-
-    deleteCourse: async (id) => {
-        const response = await apiClient.delete(`/courses/${id}`);
-        return response.data;
-    },
-
-    // =========== MODULES & LESSONS ===========
-    createModule: async (courseId, data) => {
-        const response = await apiClient.post('/modules', { ...data, courseId });
-        return response.data;
-    },
-
-    updateModule: async (id, data) => {
-        const response = await apiClient.put(`/modules/${id}`, data);
-        return response.data;
-    },
-
-    deleteModule: async (id) => {
-        const response = await apiClient.delete(`/modules/${id}`);
-        return response.data;
-    },
-
-    getLesson: async (id) => {
-        const response = await apiClient.get(`/lessons/${id}`);
-        return response.data;
-    },
-
-    createLesson: async (moduleId, data) => {
-        const response = await apiClient.post('/lessons', { ...data, moduleId });
-        return response.data;
-    },
-
-    updateLesson: async (id, data) => {
-        const response = await apiClient.put(`/lessons/${id}`, data);
-        return response.data;
-    },
-
-    deleteLesson: async (id) => {
-        const response = await apiClient.delete(`/lessons/${id}`);
-        return response.data;
-    },
-
-    // =========== QUIZZES ===========
-    getLessonQuizzes: async (lessonId) => {
-        const response = await apiClient.get(`/lessons/${lessonId}/quizzes`);
-        return response.data;
-    },
-
-    createQuiz: async (lessonId, data) => {
-        const response = await apiClient.post('/quizzes', { ...data, lessonId });
-        return response.data;
-    },
-
-    updateQuiz: async (id, data) => {
-        const response = await apiClient.put(`/quizzes/${id}`, data);
-        return response.data;
-    },
-
-    submitLessonQuiz: async (lessonId, answers) => {
-        const response = await apiClient.post('/quizzes/submit', { lessonId, answers });
-        const { passed, score } = response.data;
-        return {
-            passed,
-            score,
-            message: passed ? 'Correct! Good job.' : `Incorrect. You got ${score}%`
-        };
-    },
-
-    // =========== GUARDS & UTILS ===========
-    getGuardProfile: async (userId) => {
-        const response = await apiClient.get(`/guards/${userId}/profile`);
-        return response.data;
-    },
-
-    updateGuardProfile: async (userId, data) => {
-        const response = await apiClient.post(`/guards/${userId}/profile`, data);
-        return response.data;
-    },
-
-    getTodos: async () => {
-        const response = await apiClient.get('/todos');
-        return response.data;
-    },
-
-    createTodo: async (task) => {
-        const response = await apiClient.post('/todos', { task });
-        return response.data;
-    },
-
-    getSignals: async () => {
-        const response = await apiClient.get('/signals');
-        return response.data;
-    },
-
-    uploadImage: async (file) => {
-        const formData = new FormData();
-        formData.append('file', file);
-        // Placeholder implementation - backend currently doesn't have an upload endpoint
-        // return await apiClient.post('/upload', formData);
-        return { url: 'https://via.placeholder.com/150' };
-    }
 };
 
 export default api;

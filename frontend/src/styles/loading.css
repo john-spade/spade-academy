@@ -1,0 +1,28 @@
+.loading-screen {
+    position: fixed;
+    inset: 0;
+    display: grid;
+    place-content: center;
+    justify-items: center;
+    gap: 16px;
+    background: var(--surface, #fff);
+    color: var(--muted, #56626f);
+    z-index: 9999;
+}
+
+.loading-screen p { margin: 0; font-size: 15px; }
+
+.loading-spinner {
+    width: 34px;
+    height: 34px;
+    border: 3px solid var(--rule-soft, #e1e6eb);
+    border-top-color: var(--accent, #9a6e28);
+    border-radius: 50%;
+    animation: loading-spin 0.8s linear infinite;
+}
+
+@keyframes loading-spin { to { transform: rotate(360deg); } }
+
+@media (prefers-reduced-motion: reduce) {
+    .loading-spinner { animation-duration: 2.4s; }
+}
