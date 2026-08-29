@@ -236,6 +236,48 @@ async function seed() {
             console.log('  created course');
         }
 
+        // The other two courses in the Verge catalog. Both are seeded as drafts:
+        // their content is authored in the platform admin, and publishing an
+        // empty course would let a learner enrol into nothing. Drafts are
+        // visible to Verge staff and hidden from every learner.
+        const draftCourses = [
+            {
+                title: 'Sexual Harassment Prevention Training',
+                description: 'Creating a Workplace of Respect. California harassment prevention training for non-supervisory employees under Government Code section 12950.1 — one hour, repeated every two years, and within six months of hire.',
+                trainingSummary: 'Harassment prevention for non-supervisory employees: what the law prohibits, how to recognise and report it, bystander options, and the employer’s obligations. Delivered interactively with a route to a qualified trainer.',
+                requiresAnnualRetraining: false,
+                renewalMonths: 24,
+                order: 2,
+            },
+            {
+                title: 'California BSIS AB 2880 Phase 2 Mandatory Training',
+                description: '4-hour security guard mandatory training for the California Bureau of Security and Investigative Services Phase 2 requirement.',
+                trainingSummary: 'Phase 2 of the BSIS mandatory training sequence for licensed security guards. Content in preparation.',
+                requiresAnnualRetraining: false,
+                renewalMonths: 12,
+                order: 3,
+            },
+        ];
+
+        for (const draft of draftCourses) {
+            const [existing] = await db.select({ id: courses.id })
+                .from(courses).where(eq(courses.title, draft.title)).limit(1);
+            if (existing) continue;
+
+            await db.insert(courses).values({
+                ...draft,
+                isPublished: false,
+                requiresPlanAcknowledgement: false,
+                priceUsdCents: 999,
+                trainingFacilitatorName: 'Spade Security Services',
+                trainingFacilitatorQualifications: 'California licensed private security provider.',
+                companyContactName: 'Verge Support',
+                companyContactTitle: 'Learner Success',
+                companyContactMethod: 'academy@spadesecurityservices.com',
+            });
+            console.log(`  created draft course: ${draft.title}`);
+        }
+
         const [firstModule] = await db.select().from(modules)
             .where(eq(modules.courseId, course.id)).limit(1);
 
