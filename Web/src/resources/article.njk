@@ -5,7 +5,8 @@ pagination:
   alias: article
 permalink: "resources/{{ article.slug }}/"
 layout: layout.njk
-title: "{{ article.title }}"
-description: "{{ article.summary }}"
+eleventyComputed:
+  title: "{{ article.title }}"
+  description: "{{ article.summary }}"
 ---
-<article class="editorial-article"><header class="shell editorial-article-header"><a class="back-link" href="/resources/">Back to resources</a><span class="eyebrow">{{ article.category }}</span><h1>{{ article.title }}</h1><p class="editorial-lede">{{ article.summary }}</p></header><div class="shell editorial-article-content">{% for paragraph in article.body %}<p>{{ paragraph }}</p>{% endfor %}<aside class="source-note"><span>Related guidance</span><a href="{{ article.sourceUrl }}" rel="noopener">{{ article.sourceLabel }}</a></aside></div></article>
+<article class="editorial-article"><header class="shell editorial-article-header"><a class="back-link" href="/resources/">Back to resources</a><span class="eyebrow">{{ article.category }}</span><h1>{{ article.title }}</h1><p class="editorial-lede">{{ article.summary }}</p></header><div class="shell editorial-article-content"><aside class="article-toc"><span>In this article</span><ol>{% for paragraph in article.body %}{% if paragraph.startsWith("## ") %}{% set h = paragraph | replace("## ", "") %}<li><a href="#{{ h | slugify }}">{{ h }}</a></li>{% endif %}{% endfor %}</ol></aside><div class="article-body">{% for paragraph in article.body %}{% if paragraph.startsWith("## ") %}{% set h = paragraph | replace("## ", "") %}<h2 id="{{ h | slugify }}">{{ h }}</h2>{% else %}<p>{{ paragraph }}</p>{% endif %}{% endfor %}<aside class="source-note"><span>Related guidance</span><a href="{{ article.sourceUrl }}" rel="noopener">{{ article.sourceLabel }}</a></aside></div></div></article>

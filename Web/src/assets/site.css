@@ -894,7 +894,7 @@ input, select, textarea { border-radius: 2px; border-color: #b8c0c4; }
 .editorial-article-header h1 { max-width: 14ch; font-size: clamp(3rem, 5.5vw, 6.4rem); letter-spacing: -.07em; }
 .editorial-lede { max-width: 56ch; margin: 30px 0 0; font-size: 1.15rem; }
 .editorial-article-content { max-width: 780px; margin-top: clamp(48px, 7vw, 88px); }
-.editorial-article-content > p { max-width: 62ch; margin: 0 0 24px; color: var(--ink); font-size: 1.08rem; line-height: 1.78; }
+.article-body > p { max-width: 62ch; margin: 0 0 24px; color: var(--ink); font-size: 1.08rem; line-height: 1.78; }
 .source-note { margin-top: 52px; padding: 26px 0; border-top: 1px solid var(--ink); border-bottom: 1px solid var(--line); }
 .source-note span { display: block; margin-bottom: 9px; color: var(--gold-dark); font-size: .71rem; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; }
 .source-note a { font-family: "Grotesk Latin", "Space Grotesk", Arial, sans-serif; font-size: 1.2rem; font-weight: 500; text-decoration: underline; text-decoration-color: var(--gold); text-underline-offset: 6px; }
@@ -908,7 +908,7 @@ input, select, textarea { border-radius: 2px; border-color: #b8c0c4; }
   .article-card-media { height: 190px; }
   .article-card-body { padding: 24px; }
   .editorial-article-header h1 { font-size: clamp(2.65rem, 12vw, 4rem); }
-  .editorial-article-content > p { font-size: 1rem; }
+  .article-body > p { font-size: 1rem; }
 }
 
 .brand-statement p { text-align:center; max-width:70ch; margin-inline:auto; }
@@ -1380,3 +1380,70 @@ input, select, textarea { border-radius: 2px; border-color: #b8c0c4; }
   .brand-faq-grid { grid-template-columns: minmax(0, 1fr); gap: 30px; }
   .brand-faq-grid .brand-heading p { max-width: none; }
 }
+
+/* Long-form articles carry section headings, so the body needs a second
+   level between the h1 and the running text. */
+.article-body > h2 {
+  max-width: 24ch;
+  margin: clamp(38px, 5vw, 56px) 0 20px;
+  font-size: clamp(1.5rem, 2.4vw, 2.05rem);
+  letter-spacing: -.04em;
+}
+.article-body > h2:first-child { margin-top: 0; }
+.article-body > h2 + p { margin-top: 0; }
+
+/* Article reading layout. The body holds a 62ch measure, which left the right
+   half of a 1600px shell empty; a sticky contents rail uses that space and
+   makes a 600-word structured piece navigable. */
+.editorial-article-content {
+  display: grid;
+  grid-template-columns: minmax(0, 230px) minmax(0, 1fr);
+  gap: clamp(40px, 6vw, 96px);
+  max-width: 1180px;
+}
+.article-toc { position: sticky; top: 104px; align-self: start; }
+.article-toc > span {
+  display: block;
+  margin-bottom: 16px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--ink);
+  color: var(--gold-dark);
+  font-size: .7rem;
+  font-weight: 800;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+}
+.article-toc ol { margin: 0; padding: 0; list-style: none; counter-reset: toc; }
+.article-toc li { counter-increment: toc; }
+.article-toc li + li { margin-top: 12px; }
+.article-toc a {
+  display: grid;
+  grid-template-columns: 26px minmax(0, 1fr);
+  color: var(--muted);
+  font-size: .88rem;
+  line-height: 1.4;
+}
+.article-toc a::before { content: counter(toc, decimal-leading-zero); color: var(--gold-dark); font-weight: 700; }
+.article-toc a:hover { color: var(--ink); }
+.article-body { min-width: 0; }
+
+/* News pieces carry no section headings, so there is nothing to list. */
+.editorial-article-content:not(:has(.article-toc li)) { grid-template-columns: minmax(0, 1fr); max-width: 780px; }
+.article-toc:not(:has(li)) { display: none; }
+
+@media (max-width: 980px) {
+  .editorial-article-content { grid-template-columns: minmax(0, 1fr); max-width: 780px; }
+  .article-toc { display: none; }
+}
+
+/* Header and body were each centred at a different max-width, so the headline
+   and the first paragraph started on different left edges. Match the header to
+   whichever body width the article ends up with. */
+.editorial-article:has(.article-toc li) .editorial-article-header { max-width: 1180px; }
+.editorial-article:not(:has(.article-toc li)) .editorial-article-header { max-width: 780px; }
+@media (max-width: 980px) {
+  .editorial-article .editorial-article-header { max-width: 780px; }
+}
+
+/* .back-link was inline-flex, so the category eyebrow ran on beside it. */
+.back-link { display: flex; width: max-content; }
