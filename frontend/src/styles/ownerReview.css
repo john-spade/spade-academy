@@ -1,0 +1,100 @@
+/* Owner's review: book value, headcount, delivery, course performance. */
+
+.owner-review section { display: flex; flex-direction: column; gap: 12px; }
+
+.section-label {
+    font-size: 12px;
+    letter-spacing: 0.11em;
+    text-transform: uppercase;
+    color: var(--muted);
+    font-weight: 700;
+    margin: 0;
+}
+
+/* The provenance note. Deliberately prominent: these numbers are modelled
+   from seat counts, not read from invoices, and reading them as booked
+   revenue would be an expensive mistake. */
+.basis-note {
+    display: flex;
+    align-items: flex-start;
+    gap: 13px;
+    padding: 15px 18px;
+    background: var(--warn-bg);
+    border: 1px solid var(--warn);
+    border-radius: var(--radius-md);
+    color: var(--warn);
+}
+.basis-note > svg { flex-shrink: 0; margin-top: 1px; }
+.basis-note strong { display: block; font-size: 14.5px; margin-bottom: 3px; }
+.basis-note p { margin: 0; font-size: 13.5px; line-height: 1.55; max-width: 88ch; }
+
+/* ---------- chart grid ---------- */
+
+/* Two columns, fixed. auto-fit was giving four across on a wide screen, which
+   squeezed twelve months of axis labels into a strip too narrow to read. */
+.chart-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 18px;
+    /* Without this, a short panel stretches to the tallest in its row and the
+       chart sinks to the bottom, leaving a band of dead space under the title. */
+    align-items: start;
+}
+
+/* Recharts renders into an absolutely positioned wrapper; without a minimum
+   the panel can collapse to nothing on first paint. */
+.chart-grid .panel > div { min-height: 220px; }
+
+/* Headline numbers sit beside the title rather than in a row of boxes. */
+.headline-figures {
+    display: flex;
+    gap: 26px;
+    flex-wrap: wrap;
+}
+.headline-figures div { display: flex; flex-direction: column; gap: 2px; }
+.headline-label {
+    font-size: 10.5px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--muted);
+    font-weight: 700;
+}
+.headline-figures strong {
+    font-size: 23px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.015em;
+    line-height: 1.1;
+}
+
+/* ---------- largest accounts ---------- */
+
+.account-list { list-style: none; display: flex; flex-direction: column; }
+
+.account-list li {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    padding: 12px 0;
+    border-bottom: 1px solid var(--rule-soft);
+}
+.account-list li:last-child { border-bottom: 0; padding-bottom: 0; }
+.account-list li:first-child { padding-top: 0; }
+
+.account-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.account-main strong { font-size: 14.5px; }
+.account-main span { font-size: 12.5px; color: var(--muted); }
+
+.account-meta { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; flex-shrink: 0; }
+.account-value { font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; }
+
+@media (max-width: 860px) {
+    .chart-grid { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (max-width: 640px) {
+    .basis-note { flex-direction: column; gap: 9px; }
+    .headline-figures { gap: 18px; }
+    .headline-figures strong { font-size: 20px; }
+}

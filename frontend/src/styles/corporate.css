@@ -1,60 +1,5 @@
-/* Employer-side screens: roster, written plan, questions, records. */
-
-.two-column {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
-    gap: 20px;
-    align-items: start;
-}
-
-.head-actions { display: flex; gap: 10px; flex-wrap: wrap; }
-
-/* Wide tables scroll inside their own container, never the page body. */
-.scroller { overflow-x: auto; }
-
-.data-table {
-    width: 100%;
-    border-collapse: collapse;
-    font-size: 14.5px;
-    min-width: 560px;
-}
-
-.data-table thead th {
-    text-align: left;
-    font-size: 11.5px;
-    letter-spacing: 0.07em;
-    text-transform: uppercase;
-    color: var(--muted, #56626f);
-    padding: 10px 14px;
-    border-bottom: 1px solid var(--rule, #cfd6de);
-    white-space: nowrap;
-    font-weight: 600;
-}
-
-.data-table tbody td,
-.data-table tbody th {
-    padding: 12px 14px;
-    border-bottom: 1px solid var(--rule-soft, #e1e6eb);
-    vertical-align: top;
-    text-align: left;
-    font-weight: 400;
-}
-
-.data-table tbody th { font-weight: 600; }
-.data-table tbody tr:last-child td,
-.data-table tbody tr:last-child th { border-bottom: 0; }
-
-.cell-sub {
-    display: block;
-    font-size: 12.5px;
-    font-weight: 400;
-    color: var(--muted, #56626f);
-    margin-top: 2px;
-}
-
-.cell-bad { color: var(--bad, #a62b22); font-weight: 600; }
-
-.row-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+/* Employer-side screens: roster, written plan, questions, records.
+ * Tables, panels, and buttons come from components.css. */
 
 /* Inline percentage meter inside a table cell. */
 .inline-meter {
@@ -191,13 +136,6 @@
 }
 
 .question .button { align-self: flex-start; }
-
-.footnote {
-    font-size: 13px;
-    color: var(--muted, #56626f);
-    margin-top: 18px;
-    line-height: 1.55;
-}
 
 @media (max-width: 620px) {
     .inline-form .field-row { grid-template-columns: 1fr; }

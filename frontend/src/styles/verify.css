@@ -84,3 +84,32 @@
     .verify-details > div { flex-direction: column; gap: 2px; }
     .verify-details dd { text-align: left; }
 }
+
+/* Lookup form shown when someone reaches verification without a code. */
+.verify-form { display: grid; gap: 0.5rem; margin: 1.5rem 0 0; text-align: left; }
+.verify-form label { font-size: 0.78rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #8c681f; }
+.verify-form input {
+    padding: 0.8rem 0.9rem;
+    border: 1px solid #d9dde0;
+    border-radius: 8px;
+    background: #fff;
+    color: #2a2f34;
+    font: inherit;
+    letter-spacing: 0.04em;
+}
+.verify-form input::placeholder { color: #98a2ab; }
+.verify-form input:focus-visible { outline: 2px solid #d0a868; outline-offset: 1px; border-color: #d0a868; }
+.verify-form button {
+    margin-top: 0.35rem;
+    padding: 0.8rem 1rem;
+    border: 0;
+    border-radius: 8px;
+    background: #0d1520;
+    color: #fff;
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+}
+.verify-form button:hover { background: #1b2938; }
+.verify-foot { margin-top: 1.4rem; font-size: 0.85rem; }
+.verify-foot a { color: #56616a; text-decoration: underline; text-decoration-color: #d0a868; text-underline-offset: 3px; }

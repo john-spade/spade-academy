@@ -1,18 +1,21 @@
 import React, { Suspense, lazy } from 'react';
-import { BrowserRouter as Router, Routes, Route, Navigate, useLocation } from 'react-router-dom';
+import { BrowserRouter as Router, Routes, Route, Navigate, useLocation, useParams } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { NotificationProvider } from './context/NotificationContext';
 import { MainLayout } from './components/Layout/MainLayout';
 import { LoadingScreen } from './components/Common/LoadingScreen';
 import './styles/global.css';
+import './styles/components.css';
 
 // Code splitting: the bundle was a single 737 kB chunk, which is a poor deal
 // for the deskless employees this product is aimed at.
 const LoginPage = lazy(() => import('./pages/LoginPage').then((m) => ({ default: m.LoginPage })));
 const AcceptInvitePage = lazy(() => import('./pages/AcceptInvitePage'));
+const SignupPage = lazy(() => import('./pages/SignupPage'));
 const ResetPasswordPage = lazy(() => import('./pages/ResetPasswordPage'));
 const ForgotPasswordPage = lazy(() => import('./pages/ForgotPasswordPage'));
 const VerifyCertificatePage = lazy(() => import('./pages/VerifyCertificatePage'));
+const VerifyCertificateEntry = lazy(() => import('./pages/VerifyCertificateEntry'));
 const SetPasswordPage = lazy(() => import('./pages/SetPasswordPage'));
 
 const PersonalDashboardPage = lazy(() => import('./pages/PersonalDashboardPage'));
@@ -30,7 +33,21 @@ const EmployerRecordsPage = lazy(() => import('./pages/EmployerRecordsPage'));
 
 const PlatformUsersPage = lazy(() => import('./pages/UsersPage').then((m) => ({ default: m.UsersPage })));
 const PlatformCoursesPage = lazy(() => import('./pages/CoursesPage').then((m) => ({ default: m.CoursesPage })));
+const PlatformCourseModulesPage = lazy(() => import('./pages/PlatformCourseModulesPage'));
+const PlatformModuleLessonsPage = lazy(() => import('./pages/PlatformModuleLessonsPage'));
 const PlatformStatsPage = lazy(() => import('./pages/PlatformStatsPage'));
+const OwnerReviewPage = lazy(() => import('./pages/OwnerReviewPage'));
+
+/**
+ * The home screen depends on what the account is for.
+ *
+ * Verge staff operate the platform and never enrol in training, so they land on
+ * the operator console. Everyone else lands on their own training.
+ */
+const RoleHome = () => {
+    const { isPlatformAdmin } = useAuth();
+    return isPlatformAdmin ? <PlatformStatsPage /> : <PersonalDashboardPage />;
+};
 
 /** Any signed-in account. Invited accounts are pushed to password setup first. */
 const RequireAuth = ({ children }) => {
@@ -53,6 +70,17 @@ const RequireEmployer = ({ children, managerOnly = false }) => {
     return allowed ? children : <Navigate to="/" replace />;
 };
 
+/** Learner-facing routes. Verge staff have no training of their own to take. */
+const RequireLearner = ({ children }) => {
+    const { loading, isPlatformAdmin } = useAuth();
+    const { courseId } = useParams();
+    if (loading) return <LoadingScreen message="Checking your session…" />;
+    if (!isPlatformAdmin) return children;
+    // Staff who land on a learner URL get the equivalent management screen
+    // rather than a dead end.
+    return <Navigate to={courseId ? `/platform/courses/${courseId}` : '/'} replace />;
+};
+
 /** Verge staff only. */
 const RequirePlatformAdmin = ({ children }) => {
     const { loading, isPlatformAdmin } = useAuth();
@@ -71,11 +99,18 @@ function AppRoutes() {
                     path="/login"
                     element={loading ? <LoadingScreen /> : user ? <Navigate to="/" replace /> : <LoginPage />}
                 />
+                <Route
+                    path="/signup"
+                    element={loading ? <LoadingScreen /> : user ? <Navigate to="/" replace /> : <SignupPage />}
+                />
                 <Route path="/accept-invite" element={<AcceptInvitePage />} />
                 <Route path="/reset-password" element={<ResetPasswordPage />} />
                 <Route path="/forgot-password" element={<ForgotPasswordPage />} />
                 {/* Reached from the QR code printed on every certificate. */}
                 <Route path="/verify-certificate/:code" element={<VerifyCertificatePage />} />
+                {/* The marketing site's lookup form is a GET form, so it can only
+                    send ?code=… — without this it fell through to the catch-all. */}
+                <Route path="/verify-certificate" element={<VerifyCertificateEntry />} />
 
                 {/* Signed in, but still holding a placeholder credential. */}
                 <Route
@@ -86,12 +121,12 @@ function AppRoutes() {
                 {/* Signed in */}
                 <Route path="/" element={<RequireAuth><MainLayout /></RequireAuth>}>
                     {/* Personal: the signed-in person's own training. */}
-                    <Route index element={<PersonalDashboardPage />} />
-                    <Route path="plan" element={<PlanReviewPage />} />
-                    <Route path="catalog" element={<CatalogPage />} />
-                    <Route path="training/:courseId" element={<CourseDetailPage />} />
-                    <Route path="training/:courseId/:lessonSlug" element={<LessonPlayerPage />} />
-                    <Route path="certificates/:certCode" element={<CertificatePage />} />
+                    <Route index element={<RoleHome />} />
+                    <Route path="plan" element={<RequireLearner><PlanReviewPage /></RequireLearner>} />
+                    <Route path="catalog" element={<RequireLearner><CatalogPage /></RequireLearner>} />
+                    <Route path="training/:courseId" element={<RequireLearner><CourseDetailPage /></RequireLearner>} />
+                    <Route path="training/:courseId/:lessonSlug" element={<RequireLearner><LessonPlayerPage /></RequireLearner>} />
+                    <Route path="certificates/:certCode" element={<RequireLearner><CertificatePage /></RequireLearner>} />
 
                     {/* Corporate: the employer's workforce. */}
                     <Route path="employer" element={<RequireEmployer><CorporateDashboardPage /></RequireEmployer>} />
@@ -101,9 +136,12 @@ function AppRoutes() {
                     <Route path="employer/records" element={<RequireEmployer managerOnly><EmployerRecordsPage /></RequireEmployer>} />
 
                     {/* Verge staff. */}
-                    <Route path="platform" element={<RequirePlatformAdmin><PlatformStatsPage /></RequirePlatformAdmin>} />
+                    <Route path="platform" element={<Navigate to="/" replace />} />
                     <Route path="platform/courses" element={<RequirePlatformAdmin><PlatformCoursesPage /></RequirePlatformAdmin>} />
+                    <Route path="platform/courses/:courseId" element={<RequirePlatformAdmin><PlatformCourseModulesPage /></RequirePlatformAdmin>} />
+                    <Route path="platform/courses/:courseId/modules/:moduleId" element={<RequirePlatformAdmin><PlatformModuleLessonsPage /></RequirePlatformAdmin>} />
                     <Route path="platform/users" element={<RequirePlatformAdmin><PlatformUsersPage /></RequirePlatformAdmin>} />
+                    <Route path="platform/review" element={<RequirePlatformAdmin><OwnerReviewPage /></RequirePlatformAdmin>} />
                 </Route>
 
                 <Route path="*" element={<Navigate to="/" replace />} />

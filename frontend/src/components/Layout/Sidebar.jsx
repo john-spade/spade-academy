@@ -1,11 +1,13 @@
 import React from 'react';
 import { NavLink } from 'react-router-dom';
 import {
-    LayoutDashboard, BookOpen, Award, LogOut, Users, FileText,
-    MessageSquare, Building2, ShieldCheck, Archive, Library,
+    LayoutDashboard, BookOpen, Award, LogOut,
+    Globe, Users, FileText,
+    MessageSquare, Building2, ShieldCheck, Archive, Library, LineChart,
 } from 'lucide-react';
 import { useSidebar } from './MainLayout';
 import { useAuth } from '../../context/AuthContext';
+import { MARKETING_HOME } from '../../lib/marketing';
 
 const NavItem = ({ to, icon: Icon, label, collapsed, end = false }) => (
     <NavLink to={to} end={end} className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`} title={collapsed ? label : undefined}>
@@ -39,10 +41,24 @@ export const Sidebar = () => {
             </div>
 
             <nav className="nav-links" aria-label="Main">
-                {!collapsed && <p className="nav-group">Your training</p>}
-                <NavItem to="/" end icon={LayoutDashboard} label="My training" collapsed={collapsed} />
-                <NavItem to="/catalog" icon={Library} label="Course catalog" collapsed={collapsed} />
-                {organization && <NavItem to="/plan" icon={FileText} label="Workplace plan" collapsed={collapsed} />}
+                {/* Verge staff operate the platform; they have no training of
+                    their own, so they get the console instead of a learner nav. */}
+                {isPlatformAdmin ? (
+                    <>
+                        {!collapsed && <p className="nav-group">Verge operations</p>}
+                        <NavItem to="/" end icon={LayoutDashboard} label="Dashboard" collapsed={collapsed} />
+                        <NavItem to="/platform/courses" icon={BookOpen} label="Courses" collapsed={collapsed} />
+                        <NavItem to="/platform/users" icon={Users} label="Accounts" collapsed={collapsed} />
+                        <NavItem to="/platform/review" icon={LineChart} label="Owner review" collapsed={collapsed} />
+                    </>
+                ) : (
+                    <>
+                        {!collapsed && <p className="nav-group">Your training</p>}
+                        <NavItem to="/" end icon={LayoutDashboard} label="My training" collapsed={collapsed} />
+                        <NavItem to="/catalog" icon={Library} label="Course catalog" collapsed={collapsed} />
+                        {organization && <NavItem to="/plan" icon={FileText} label="Workplace plan" collapsed={collapsed} />}
+                    </>
+                )}
 
                 {isEmployer && (
                     <>
@@ -55,15 +71,18 @@ export const Sidebar = () => {
                     </>
                 )}
 
-                {isPlatformAdmin && (
-                    <>
-                        {!collapsed && <p className="nav-group">Verge operations</p>}
-                        <NavItem to="/platform" end icon={LayoutDashboard} label="Overview" collapsed={collapsed} />
-                        <NavItem to="/platform/courses" icon={BookOpen} label="Courses" collapsed={collapsed} />
-                        <NavItem to="/platform/users" icon={Users} label="Accounts" collapsed={collapsed} />
-                    </>
-                )}
             </nav>
+
+            <a
+                className="sidebar-site-link"
+                href={MARKETING_HOME}
+                target="_blank"
+                rel="noreferrer"
+                title="Open vergeacademy.com"
+            >
+                <Globe size={17} aria-hidden="true" />
+                {!collapsed && <span>Visit the website</span>}
+            </a>
 
             <div className="sidebar-user">
                 <div className="user-avatar" aria-hidden="true">

@@ -37,6 +37,8 @@ export const api = {
     corporateDashboard: () => apiClient.get('/admin/dashboard/corporate').then((r) => r.data),
     /** Verge staff overview. */
     platformStats: () => apiClient.get('/admin/dashboard/stats').then((r) => r.data),
+    /** Owner's review: the commercial picture. Verge staff only. */
+    businessReview: () => apiClient.get('/admin/dashboard/business').then((r) => r.data),
 
     // ─────────── catalog and enrollment ───────────
     publishedCourses: () => apiClient.get('/enrollments/courses/published').then((r) => r.data.courses),

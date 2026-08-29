@@ -8,7 +8,7 @@
     "Web"
   ],
   "scripts": {
-    "dev": "concurrently -n frontend,backend -c cyan,green \"npm run dev --workspace @spade/frontend\" \"npm run dev --workspace @spade/backend\"",
+    "dev": "concurrently -n web,frontend,backend -c magenta,cyan,green \"npm run dev --workspace @spade/web\" \"npm run dev --workspace @spade/frontend\" \"npm run dev --workspace @spade/backend\"",
     "dev:frontend": "npm run dev --workspace @spade/frontend",
     "dev:backend": "npm run dev --workspace @spade/backend",
     "dev:web": "npm run dev --workspace @spade/web",

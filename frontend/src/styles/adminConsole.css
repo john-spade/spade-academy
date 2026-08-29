@@ -1,0 +1,206 @@
+/* Verge operator console: metrics, issuance chart, activity feed.
+ * Shared pieces (panels, pills, tables, buttons) come from components.css. */
+
+.admin-console { display: flex; flex-direction: column; gap: 22px; }
+.admin-console > .console-head { margin-bottom: 6px; }
+
+.console-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 16px;
+}
+
+/* Operator screens use a heavier, uppercase title. It reads as a console
+   rather than a document, and matches the weight of the rest of the product. */
+.console-head h1 {
+    font-size: clamp(26px, 3.2vw, 34px);
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: -0.01em;
+    line-height: 1.1;
+    margin: 0;
+}
+
+/* ---------- metric cards ---------- */
+
+.metric-row {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(196px, 1fr));
+    gap: 14px;
+}
+
+.metric-card {
+    background: var(--surface);
+    border: 1px solid var(--rule);
+    border-radius: var(--radius-md);
+    padding: 18px 20px;
+}
+
+.metric-card header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 12px;
+}
+
+.metric-card h2 {
+    font-size: 11.5px;
+    letter-spacing: 0.09em;
+    text-transform: uppercase;
+    color: var(--muted);
+    font-weight: 700;
+    margin: 0;
+}
+
+.metric-card header svg { color: var(--rule); flex-shrink: 0; }
+
+.metric-value {
+    font-size: 34px;
+    font-weight: 700;
+    line-height: 1;
+    margin: 0;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.02em;
+}
+
+.metric-caption {
+    margin: 10px 0 0;
+    font-size: 12px;
+    color: var(--accent);
+    font-weight: 600;
+}
+
+/* ---------- split row ---------- */
+
+.console-split {
+    display: grid;
+    grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+    gap: 20px;
+    align-items: start;
+}
+
+.panel-sub { font-size: 13px; color: var(--muted); margin: 3px 0 0; }
+
+/* ---------- issuance chart ---------- */
+
+.chart-panel .panel-head { align-items: flex-start; }
+
+.chart-legend {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 11px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--muted);
+    font-weight: 700;
+}
+.chart-legend i {
+    width: 10px;
+    height: 10px;
+    border-radius: 2px;
+    background: var(--accent-bright);
+    display: inline-block;
+}
+
+.chart {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: 1fr;
+    gap: 10px;
+    height: 240px;
+    align-items: end;
+    padding-top: 8px;
+    border-bottom: 1px solid var(--rule);
+}
+
+.chart-col {
+    display: grid;
+    grid-template-rows: auto 1fr auto;
+    align-items: end;
+    justify-items: center;
+    height: 100%;
+    gap: 6px;
+}
+
+.chart-count {
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--ink);
+    font-variant-numeric: tabular-nums;
+    min-height: 1em;
+}
+
+.chart-bar {
+    width: min(100%, 46px);
+    /* A zero-height bar would vanish; keep a hairline so the day still reads. */
+    min-height: 2px;
+    background: var(--accent-bright);
+    border-radius: 3px 3px 0 0;
+    align-self: end;
+    transition: height 0.3s ease;
+}
+
+.chart-label {
+    font-size: 10.5px;
+    letter-spacing: 0.06em;
+    color: var(--muted);
+    font-weight: 600;
+    white-space: nowrap;
+    padding-top: 8px;
+}
+
+.chart-empty {
+    height: 240px;
+    display: grid;
+    place-items: center;
+    color: var(--muted);
+    font-size: 14px;
+    border: 1px dashed var(--rule);
+    border-radius: var(--radius-sm);
+}
+
+/* ---------- activity feed ---------- */
+
+.activity-list { list-style: none; display: flex; flex-direction: column; }
+
+.activity-list li {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 14px;
+    padding: 13px 0;
+    border-bottom: 1px solid var(--rule-soft);
+}
+.activity-list li:last-child { border-bottom: 0; padding-bottom: 0; }
+.activity-list li:first-child { padding-top: 0; }
+
+.activity-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.activity-main strong { font-size: 14.5px; }
+.activity-main span { font-size: 13px; color: var(--muted); }
+.activity-org { font-size: 12px !important; color: var(--accent) !important; font-weight: 600; }
+
+.activity-meta {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 5px;
+    flex-shrink: 0;
+}
+.activity-meta time { font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+@media (max-width: 900px) {
+    .console-split { grid-template-columns: 1fr; }
+}
+
+@media (max-width: 640px) {
+    .console-head { align-items: flex-start; }
+    .head-actions { width: 100%; }
+    .head-actions .button { flex: 1; }
+    .chart { height: 190px; gap: 5px; }
+    .chart-label { font-size: 9px; }
+    .metric-value { font-size: 29px; }
+}

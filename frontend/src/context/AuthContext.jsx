@@ -14,32 +14,6 @@ export const AuthProvider = ({ children }) => {
     const [organization, setOrganization] = useState(null);
     const [loading, setLoading] = useState(true);
 
-    /**
-     * The marketing site hands a session over in the URL fragment, which is
-     * never sent to a server or included in a referrer header.
-     */
-    const importHandoff = useCallback(() => {
-        const hash = new URLSearchParams(window.location.hash.slice(1));
-        const encoded = hash.get('verge-session');
-        if (!encoded) return null;
-
-        try {
-            const payload = JSON.parse(decodeURIComponent(escape(atob(encoded))));
-            if (!payload.accessToken || !payload.user) return null;
-            writeSession({
-                accessToken: payload.accessToken,
-                refreshToken: payload.refreshToken ?? null,
-                user: payload.user,
-            });
-            return payload.user;
-        } catch (error) {
-            console.error('Could not read the session handed over from the website', error);
-            return null;
-        } finally {
-            window.history.replaceState(null, '', window.location.pathname + window.location.search);
-        }
-    }, []);
-
     const loadProfile = useCallback(async () => {
         try {
             const profile = await api.me();
@@ -61,7 +35,6 @@ export const AuthProvider = ({ children }) => {
         let cancelled = false;
 
         (async () => {
-            importHandoff();
             const session = readSession();
 
             if (!session?.accessToken) {
@@ -77,7 +50,7 @@ export const AuthProvider = ({ children }) => {
         })();
 
         return () => { cancelled = true; };
-    }, [importHandoff, loadProfile]);
+    }, [loadProfile]);
 
     const login = useCallback((payload) => {
         writeSession({

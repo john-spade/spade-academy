@@ -156,6 +156,14 @@
     object-fit: cover;
 }
 
+/* The avatar now renders initials rather than fetching a remote image. */
+.user-avatar span {
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--primary);
+    letter-spacing: 0.02em;
+}
+
 .user-info {
     display: flex;
     flex-direction: column;
@@ -282,6 +290,91 @@
 }
 
 /* Page Content */
+/* One place owns page inset. Page components previously added their own
+   horizontal padding on top of this, double-insetting every screen.
+   Content fills the main column and aligns to a single left edge — it is not
+   centred, so the title, toolbar, and card grid share one gutter. */
 .page-content {
-    padding: 2rem;
+    padding: 28px 32px 76px;
 }
+
+/* Sidebar navigation groups. Nav is organised by what the person is doing —
+   their own training, their organization, Verge operations — so each group
+   needs a quiet heading rather than an unbroken list of links. */
+.nav-group {
+    font-size: 10.5px;
+    letter-spacing: 0.13em;
+    text-transform: uppercase;
+    color: var(--muted);
+    font-weight: 700;
+    margin: 18px 0 6px;
+    padding: 0 1.5rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.nav-links > .nav-group:first-child { margin-top: 4px; }
+
+/* Logout sits in the header, mirroring the console it replaces: an operator
+   signs out from the top bar, not by hunting in the sidebar. */
+.logout-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 14px;
+    border-radius: var(--radius-sm);
+    font-size: 13.5px;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    color: var(--danger);
+    border-left: 1px solid var(--rule);
+    margin-left: 4px;
+}
+.logout-btn:hover { background: var(--danger-bg); }
+
+.top-header .search-bar svg { color: var(--muted); }
+
+@media (max-width: 900px) {
+    .page-content { padding: 22px 20px 60px; }
+}
+
+/* Link back to the public site. The dashboard and the marketing site are
+   separate applications, so this is a real navigation away rather than a
+   route, and it sits apart from the nav to read that way. */
+.sidebar-site-link {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin: 0 12px 4px;
+    padding: 11px 12px;
+    border-radius: 8px;
+    color: var(--muted);
+    font-size: .875rem;
+    font-weight: 600;
+    text-decoration: none;
+    transition: background .15s ease, color .15s ease;
+}
+.sidebar-site-link:hover { background: var(--surface-2, #f4f5f7); color: var(--ink); }
+.sidebar-site-link svg { flex: 0 0 auto; }
+.sidebar.collapsed .sidebar-site-link { justify-content: center; padding-inline: 0; }
+
+/* Link back to the public site. Sits above the account block so it reads as
+   leaving the app rather than as another destination inside it. */
+.sidebar-site-link {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    margin-top: auto;
+    padding: 0.75rem 1.5rem;
+    border-top: 1px solid var(--border);
+    color: var(--text-secondary);
+    font-size: 0.86rem;
+    font-weight: 500;
+    text-decoration: none;
+    white-space: nowrap;
+    transition: color 0.2s, background-color 0.2s;
+}
+
+.sidebar-site-link:hover { background-color: #091018; color: #d0a868; }
+
+.sidebar.collapsed .sidebar-site-link { justify-content: center; padding: 0.75rem; }

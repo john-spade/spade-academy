@@ -1,385 +1,497 @@
-/* Courses Header */
-.courses-header {
+/* Verge catalog manager: toolbar, course grid, add-course dialog. */
+
+@import './adminConsole.css';
+
+/* Deliberate rhythm rather than one uniform gap: the title block breathes,
+   the toolbar sits closer to the grid it filters. */
+.catalog-page { display: flex; flex-direction: column; }
+.catalog-page .console-head { margin-bottom: 28px; }
+.catalog-page .catalog-toolbar { margin-bottom: 22px; }
+
+/* ---------- toolbar ---------- */
+
+.catalog-toolbar {
     display: flex;
+    flex-wrap: wrap;
+    align-items: center;
     justify-content: space-between;
-    align-items: flex-start;
-    gap: 1.5rem;
-    margin-bottom: 2rem;
+    gap: 12px;
 }
 
-.btn-add {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    background-color: var(--primary);
-    color: white;
-    padding: 0.75rem 1.5rem;
-    border-radius: var(--radius-md);
-    font-weight: 500;
-    transition: background-color 0.2s;
-    white-space: nowrap;
-}
-
-.btn-add:hover {
-    background-color: var(--primary-hover);
-}
-
-/* Empty State */
-.empty-state {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    padding: 4rem 2rem;
-    text-align: center;
-    background: #f9fafb;
-    border-radius: var(--radius-lg);
-    color: #6b7280;
-}
-
-.empty-state h3 {
-    font-size: 1.25rem;
-    color: #374151;
-    margin: 1rem 0 0.5rem;
-}
-
-.empty-state p {
-    margin-bottom: 1.5rem;
-}
-
-/* Course Card Updates */
-.course-card {
-    background-color: var(--surface);
-    border-radius: var(--radius-lg);
-    border: 1px solid var(--border);
-    box-shadow: var(--shadow-sm);
-    overflow: hidden;
-    cursor: pointer;
-    transition: transform 0.2s, box-shadow 0.2s;
-}
-
-.course-card:hover {
-    transform: translateY(-4px);
-    box-shadow: var(--shadow-md);
-}
-
-.course-thumbnail {
-    height: 140px;
-    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+.search-field {
     position: relative;
     display: flex;
     align-items: center;
-    justify-content: center;
+    flex: 1;
+    max-width: 380px;
+}
+.search-field svg { position: absolute; left: 12px; color: var(--muted); pointer-events: none; }
+.search-field input {
+    width: 100%;
+    padding: 10px 12px 10px 36px;
+    border: 1px solid var(--rule);
+    border-radius: var(--radius-sm);
+    background: var(--surface);
 }
 
-.course-thumbnail img {
+.filter-tabs {
+    display: inline-flex;
+    background: var(--surface);
+    border: 1px solid var(--rule);
+    border-radius: var(--radius-sm);
+    padding: 3px;
+    gap: 2px;
+}
+
+.filter-tab {
+    padding: 8px 16px;
+    border-radius: calc(var(--radius-sm) - 2px);
+    font-size: 11.5px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.07em;
+    color: var(--muted);
+    white-space: nowrap;
+}
+.filter-tab:hover { color: var(--ink); }
+.filter-tab.is-active { background: var(--primary); color: #fff; }
+
+/* ---------- course grid ---------- */
+
+/* Fixed-width columns, not 1fr: with two courses in a wide window the cards
+   keep their proportions instead of stretching into letterboxes. */
+.catalog-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(300px, 366px));
+    gap: 22px;
+    justify-content: start;
+}
+
+.catalog-card {
+    background: var(--surface);
+    border: 1px solid var(--rule-soft);
+    border-radius: var(--radius-lg);
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    box-shadow: 0 1px 2px rgb(9 16 24 / 5%), 0 6px 16px -8px rgb(9 16 24 / 14%);
+    transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+.catalog-card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 2px 4px rgb(9 16 24 / 6%), 0 14px 30px -12px rgb(9 16 24 / 22%);
+}
+
+.catalog-thumb {
+    position: relative;
+    aspect-ratio: 16 / 9;
+    background: var(--surface-2);
+    overflow: hidden;
+}
+.catalog-thumb img { width: 100%; height: 100%; object-fit: cover; }
+
+.thumb-fallback {
     width: 100%;
     height: 100%;
-    object-fit: cover;
+    display: grid;
+    place-items: center;
+    color: var(--rule);
+    background: var(--surface-2);
 }
 
-.thumbnail-placeholder {
-    color: white;
-    opacity: 0.8;
-}
-
-.status-tag {
+/* Status badge. Brand gold rather than a semantic green — published is a state,
+   not a success, and gold is what the rest of the product uses for it. */
+.catalog-badge {
     position: absolute;
-    top: 0.75rem;
-    right: 0.75rem;
-    padding: 0.25rem 0.75rem;
-    border-radius: 20px;
-    font-size: 0.7rem;
-    font-weight: 600;
+    top: 12px;
+    left: 12px;
+    padding: 4px 11px;
+    border-radius: var(--radius-full);
+    font-size: 10px;
+    font-weight: 800;
     text-transform: uppercase;
+    letter-spacing: 0.1em;
+    background: var(--accent-bright);
+    color: var(--primary);
+    box-shadow: 0 1px 5px rgb(9 16 24 / 28%);
 }
+.catalog-badge.is-draft { background: var(--surface); color: var(--muted); }
 
-.status-tag.published {
-    background: #10b981;
-    color: white;
+.catalog-menu {
+    position: absolute;
+    top: 10px;
+    right: 10px;
+    width: 30px;
+    height: 30px;
+    display: grid;
+    place-items: center;
+    border-radius: var(--radius-full);
+    background: rgb(255 255 255 / 88%);
+    color: var(--ink);
+    box-shadow: 0 1px 5px rgb(9 16 24 / 20%);
 }
+.catalog-menu:hover { background: #fff; }
 
-.status-tag.draft {
-    background: #f59e0b;
-    color: white;
+/* flex:1 pushes the footer to the card bottom so a short description does not
+   leave the meta row floating mid-card, and every card in a row lines up. */
+.catalog-body { padding: 18px 20px 16px; flex: 1; }
+.catalog-body h2 {
+    font-size: 14.5px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: -0.002em;
+    margin-bottom: 9px;
+    line-height: 1.32;
 }
-
-.course-content {
-    padding: 1.25rem;
-}
-
-.course-content h3 {
-    font-size: 1rem;
-    font-weight: 600;
-    color: #111827;
-    margin-bottom: 0.5rem;
-}
-
-.course-content p {
-    font-size: 0.875rem;
-    color: #6b7280;
-    margin-bottom: 1rem;
+.catalog-body p {
+    font-size: 13px;
+    color: var(--muted);
+    margin: 0;
     line-height: 1.5;
     display: -webkit-box;
     -webkit-line-clamp: 2;
+    line-clamp: 2;
     -webkit-box-orient: vertical;
     overflow: hidden;
 }
 
-.course-meta {
-    display: flex;
-    gap: 1rem;
-    font-size: 0.75rem;
-    color: #9ca3af;
-}
-
-.course-meta span {
+.catalog-foot {
     display: flex;
     align-items: center;
-    gap: 0.25rem;
+    gap: 16px;
+    padding: 14px 20px;
+    border-top: 1px solid var(--rule-soft);
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--muted);
+}
+.catalog-foot span { display: inline-flex; align-items: center; gap: 6px; }
+.catalog-foot svg { color: var(--rule); }
+.catalog-foot .text-link {
+    margin-left: auto;
+    font-size: 11.5px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.07em;
 }
 
-/* Create Course Form */
-.create-course-form {
+/* ---------- add-course dialog ---------- */
+
+.modal-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgb(9 16 24 / 55%);
+    backdrop-filter: blur(2px);
+    display: grid;
+    place-items: center;
+    padding: 24px 16px;
+    z-index: 1000;
+}
+
+/* Header and footer stay put; only the fields scroll. The previous version let
+   the whole card scroll, which pushed the submit button below the fold. */
+.modal-card {
+    width: 100%;
+    max-width: 920px;
+    max-height: min(88vh, 940px);
+    background: var(--surface);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-lg);
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    overflow: hidden;
+}
+
+.modal-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 22px 26px 18px;
+    border-bottom: 1px solid var(--rule-soft);
+}
+.modal-header h2 { font-size: 19px; margin: 0; }
+
+.modal-close {
+    width: 32px;
+    height: 32px;
+    display: grid;
+    place-items: center;
+    border-radius: var(--radius-full);
+    color: var(--muted);
+    flex-shrink: 0;
+}
+.modal-close:hover { background: var(--surface-2); color: var(--ink); }
+
+.modal-body {
+    overflow-y: auto;
+    padding: 22px 26px;
     display: flex;
     flex-direction: column;
-    gap: 1rem;
+    gap: 26px;
 }
 
-.create-course-form .form-group {
-    display: flex;
-    flex-direction: column;
-    gap: 0.5rem;
-}
-
-.create-course-form label {
-    font-weight: 500;
-    color: #374151;
-    font-size: 0.875rem;
-}
-
-.create-course-form input,
-.create-course-form textarea,
-.create-course-form select {
-    padding: 0.75rem 1rem;
-    border: 1px solid #e5e7eb;
-    border-radius: 8px;
-    font-size: 0.95rem;
-    background: #f9fafb;
-    color: black;
-}
-
-.create-course-form input:focus,
-.create-course-form textarea:focus,
-.create-course-form select:focus {
-    outline: none;
-    border-color: #4f46e5;
-    background: white;
-}
-
-.create-course-form .form-actions {
+.modal-footer {
     display: flex;
     justify-content: flex-end;
-    gap: 0.75rem;
-    margin-top: 0.5rem;
+    gap: 10px;
+    padding: 16px 26px;
+    border-top: 1px solid var(--rule-soft);
+    background: var(--surface-2);
 }
 
-.create-course-form .btn-cancel {
-    padding: 0.625rem 1.25rem;
-    border: 1px solid #d1d5db;
-    background: white;
-    color: #374151;
-    border-radius: 8px;
-    font-weight: 500;
+/* ---------- form blocks ---------- */
+
+.form-block {
+    border: 0;
+    padding: 0;
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
 }
 
-.create-course-form .btn-submit {
-    padding: 0.625rem 1.25rem;
-    background: #4f46e5;
-    color: white;
-    border-radius: 8px;
-    font-weight: 500;
-    border: none;
-}
-
-.create-course-form .btn-submit:hover {
-    background: #4338ca;
-}
-
-.courses-intro h1 {
-    font-size: 1.875rem;
+.form-block legend {
+    font-size: 11px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--muted);
     font-weight: 700;
-    color: var(--text-primary);
-    margin-bottom: 0.5rem;
+    padding: 0;
+    margin-bottom: 2px;
 }
 
-.courses-intro p {
-    color: var(--text-secondary);
+.block-note {
+    font-size: 12.5px;
+    color: var(--muted);
+    margin: -8px 0 0;
+    line-height: 1.5;
 }
 
-.courses-toolbar {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 1rem;
+.field { display: flex; flex-direction: column; gap: 6px; }
+
+.field label {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--ink);
 }
 
-.course-search {
-    position: relative;
-    width: 320px;
-}
-
-.course-search input {
+.field input,
+.field textarea {
     width: 100%;
-    padding: 0.625rem 1rem 0.625rem 2.5rem;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-md);
-    background-color: var(--surface);
-    color: var(--text-primary);
-}
-
-.course-search .search-icon {
-    position: absolute;
-    left: 0.75rem;
-    top: 50%;
-    transform: translateY(-50%);
-    color: var(--text-secondary);
-    width: 18px;
-    height: 18px;
-}
-
-.course-filters {
-    display: flex;
-    gap: 0.5rem;
-    background-color: var(--surface);
-    padding: 0.25rem;
-    border-radius: var(--radius-md);
-    border: 1px solid var(--border);
-}
-
-.filter-btn {
-    padding: 0.5rem 1rem;
-    font-size: 0.875rem;
-    font-weight: 500;
-    color: var(--text-secondary);
+    padding: 10px 12px;
+    border: 1px solid var(--rule);
     border-radius: var(--radius-sm);
-    transition: all 0.2s;
+    background: var(--surface);
+    font-size: 14px;
+    line-height: 1.5;
+    transition: border-color 0.12s ease, box-shadow 0.12s ease;
 }
 
-.filter-btn:hover {
-    color: var(--text-primary);
-    background-color: #f1f5f9;
+.field input::placeholder,
+.field textarea::placeholder { color: #9aa5b1; }
+
+.field input:focus,
+.field textarea:focus {
+    outline: none;
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px var(--accent-light);
 }
 
-.filter-btn.active {
-    color: var(--primary);
-    background-color: rgba(208, 168, 104, 0.1);
-    font-weight: 600;
-}
+/* rows alone collapsed these to a single line under the global reset. */
+.field textarea { resize: vertical; min-height: 84px; font-family: inherit; }
 
-/* Course Grid */
-.courses-grid {
+.field-note { font-size: 12px; color: var(--muted); margin: 0; }
+
+/* Two columns on a wide dialog, one when there is not room. Fields that carry
+   long text — a description, a written summary — claim both. */
+.form-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
-    gap: 1.5rem;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px 18px;
+    align-items: start;
+}
+.form-grid .span-2 { grid-column: 1 / -1; }
+
+/* Three options fit across the same width without wrapping awkwardly. */
+.option-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    gap: 12px;
 }
 
-/* Course Card */
-.course-card {
-    background-color: var(--surface);
-    border-radius: var(--radius-lg);
-    border: 1px solid var(--border);
-    box-shadow: var(--shadow-sm);
-    overflow: hidden;
+/* ---------- file input ---------- */
+
+.file-input {
+    padding: 8px 10px !important;
+    font-size: 13px;
+    cursor: pointer;
+}
+.file-input::file-selector-button {
+    margin-right: 12px;
+    padding: 7px 14px;
+    border: 1px solid var(--rule);
+    border-radius: var(--radius-sm);
+    background: var(--surface-2);
+    color: var(--ink);
+    font: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+}
+.file-input::file-selector-button:hover { background: var(--rule-soft); }
+
+/* ---------- option rows ---------- */
+
+.switch-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 13px 15px;
+    border: 1px solid var(--rule);
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+    transition: border-color 0.12s ease, background-color 0.12s ease;
+}
+.switch-row:hover { background: var(--surface-2); }
+.switch-row:has(input:checked) { border-color: var(--accent); background: var(--accent-light); }
+
+.switch-row input {
+    width: 17px;
+    height: 17px;
+    margin-top: 1px;
+    flex-shrink: 0;
+    accent-color: var(--accent);
+    cursor: pointer;
+}
+
+.switch-row span { display: flex; flex-direction: column; gap: 2px; }
+.switch-row strong { font-size: 14px; font-weight: 600; }
+.switch-row em { font-style: normal; font-size: 12.5px; color: var(--muted); line-height: 1.45; }
+
+/* Below the two-column threshold the grid stacks rather than squeezing. */
+@media (max-width: 720px) {
+    .form-grid { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (max-width: 640px) {
+    .catalog-page { padding: 20px 16px 56px; }
+    .catalog-toolbar { flex-direction: column; align-items: stretch; }
+    .search-field { max-width: none; }
+    .filter-tabs { justify-content: space-between; }
+    .filter-tab { flex: 1; text-align: center; }
+    .modal-overlay { padding: 0; }
+    .modal-card { max-width: none; max-height: 100vh; border-radius: 0; height: 100vh; }
+    .modal-header, .modal-body, .modal-footer { padding-left: 18px; padding-right: 18px; }
+    .modal-footer { flex-direction: column-reverse; }
+    .modal-footer .button { width: 100%; }
+}
+
+/* ---------- module management ---------- */
+
+.back-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--muted);
+    text-decoration: none;
+    margin-bottom: 18px;
+    align-self: flex-start;
+}
+.back-link:hover { color: var(--ink); }
+
+/* Module thumbnails have no artwork of their own, so they carry a soft tint
+   rather than a flat grey panel — it reads as a surface, not a gap. */
+.catalog-thumb.is-module {
+    background: linear-gradient(160deg, #e8e6f2 0%, #f3f4f8 55%, #fbfbfd 100%);
+    aspect-ratio: 16 / 10;
+}
+.catalog-thumb.is-module .thumb-fallback { background: none; color: #b9bdd4; }
+
+.module-badge {
+    position: absolute;
+    top: 14px;
+    left: 14px;
+    padding: 5px 12px;
+    border-radius: var(--radius-full);
+    background: var(--primary);
+    color: #fff;
+    font-size: 10px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.11em;
+}
+
+.catalog-foot .foot-tag {
+    margin-left: auto;
+    font-size: 10.5px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.09em;
+    color: var(--accent);
+}
+
+.modal-card.is-compact { max-width: 620px; }
+
+/* ---------- lesson management ---------- */
+
+.lesson-manage-list {
+    list-style: none;
     display: flex;
     flex-direction: column;
-    transition: transform 0.2s, box-shadow 0.2s;
+    gap: 10px;
+    margin-bottom: 22px;
 }
 
-.course-card:hover {
-    transform: translateY(-4px);
-    box-shadow: var(--shadow-md);
-}
-
-.course-image {
-    height: 180px;
-    background-color: #e2e8f0;
-    /* Fallback */
-    position: relative;
-}
-
-.course-image img {
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-}
-
-.course-content {
-    padding: 1.5rem;
+.lesson-manage-list li {
     display: flex;
-    flex-direction: column;
-    flex: 1;
-}
-
-.course-title {
-    font-size: 1.125rem;
-    font-weight: 600;
-    color: var(--text-primary);
-    margin-bottom: 0.25rem;
-}
-
-.course-author {
-    font-size: 0.875rem;
-    color: var(--text-secondary);
-    margin-bottom: 1rem;
-}
-
-.course-description {
-    font-size: 0.875rem;
-    color: var(--text-secondary);
-    line-height: 1.6;
-    margin-bottom: 1.5rem;
-    flex: 1;
-}
-
-.progress-section {
-    margin-bottom: 1.5rem;
-}
-
-.progress-header {
-    display: flex;
-    justify-content: space-between;
-    font-size: 0.75rem;
-    font-weight: 600;
-    color: var(--text-secondary);
-    margin-bottom: 0.5rem;
-}
-
-.progress-bar-bg {
-    height: 6px;
-    background-color: #f1f5f9;
-    border-radius: var(--radius-full);
-    overflow: hidden;
-}
-
-.progress-bar-fill {
-    height: 100%;
-    background-color: var(--primary);
-    border-radius: var(--radius-full);
-}
-
-.btn-course {
-    width: 100%;
-    padding: 0.75rem;
-    background-color: var(--primary);
-    color: white;
-    font-weight: 600;
+    align-items: flex-start;
+    gap: 16px;
+    padding: 18px 20px;
+    background: var(--surface);
+    border: 1px solid var(--rule-soft);
     border-radius: var(--radius-md);
-    text-align: center;
-    transition: background-color 0.2s;
+    box-shadow: 0 1px 2px rgb(9 16 24 / 4%);
 }
 
-.btn-course:hover {
-    background-color: var(--primary-hover);
+.lesson-index {
+    flex-shrink: 0;
+    width: 26px;
+    height: 26px;
+    border-radius: var(--radius-full);
+    background: var(--primary);
+    color: #fff;
+    display: grid;
+    place-items: center;
+    font-size: 12px;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
 }
+
+.lesson-manage-body { flex: 1; min-width: 0; }
+.lesson-manage-body h2 { font-size: 15px; font-weight: 700; margin-bottom: 5px; }
+.lesson-manage-body p {
+    font-size: 13.5px;
+    color: var(--muted);
+    line-height: 1.55;
+    margin: 0;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+.lesson-manage-body .foot-tag { margin: 8px 0 0; display: inline-flex; align-items: center; gap: 5px; }
+
+.question-manage-list {
+    list-style: decimal;
+    padding-left: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+.question-manage-list li { padding-left: 4px; }
+.question-manage-list strong { display: block; font-size: 14.5px; font-weight: 600; margin-bottom: 3px; }
+.question-manage-list span { font-size: 12.5px; color: var(--muted); }
