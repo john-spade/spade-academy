@@ -94,11 +94,48 @@ h3 { font-size: 1.28rem; letter-spacing: -.025em; }
 blockquote { margin: 0; font-family: "Grotesk Latin", "Space Grotesk", Arial, sans-serif; font-size: clamp(1.8rem, 4vw, 3.5rem); font-weight: 600; letter-spacing: -.045em; line-height: 1.08; }
 cite { display: block; margin-top: 24px; color: var(--muted); font-size: .9rem; font-style: normal; }
 
-.cta-band { padding: clamp(55px, 8vw, 90px) 0; background: var(--navy); color: var(--white); }
-.cta-band .cta-layout { display: flex; align-items: end; justify-content: space-between; gap: 32px; }
-.cta-band h2 { max-width: 10ch; }
-.cta-band p { max-width: 43ch; color: #d5dde3; }
-.cta-band .button { flex: 0 0 auto; }
+/* Closing call to action. Previously a flex row with the heading hard left and
+   the button hard right, which left a wide dead band between them and gave the
+   reader nothing to look at. Now copy and action stack on the left, with an
+   image carrying the right half. */
+.cta-band { padding: 0; background: var(--navy); color: var(--white); overflow: hidden; }
+.cta-band .cta-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, .82fr);
+  gap: clamp(36px, 6vw, 90px);
+  align-items: center;
+}
+.cta-band .cta-copy { padding: clamp(58px, 8vw, 104px) 0; }
+.cta-band h2 { max-width: 16ch; margin-top: 14px; }
+.cta-band p { max-width: 46ch; margin: 20px 0 0; color: #d5dde3; font-size: 1.03rem; }
+.cta-band .button { display: inline-flex; margin-top: 32px; }
+
+.cta-media {
+  position: relative;
+  align-self: stretch;
+  min-height: clamp(320px, 30vw, 430px);
+  margin: 0;
+  /* Angled leading edge, echoing the diagonal slices in the home collage. The
+     cut is on the left so it reads as the image entering the panel. */
+  clip-path: polygon(16% 0, 100% 0, 100% 100%, 0 100%);
+  background: #10202c;
+}
+.cta-media img { width: 100%; height: 100%; object-fit: cover; }
+/* Warms the photo toward the navy panel so the two do not read as separate. */
+.cta-media::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(100deg, rgb(9 16 24 / .55), rgb(9 16 24 / 0) 46%);
+}
+
+@media (max-width: 860px) {
+  .cta-band .cta-layout { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .cta-band .cta-copy { padding: clamp(48px, 9vw, 72px) 0 40px; }
+  /* The angle only works alongside the copy; stacked it would clip the top. */
+  .cta-media { clip-path: none; min-height: 240px; margin: 0 calc(50% - 50vw); }
+  .cta-media::after { background: linear-gradient(to top, rgb(9 16 24 / .5), rgb(9 16 24 / 0) 60%); }
+}
 
 .page-hero { padding: 76px 0 60px; border-bottom: 1px solid var(--line); }
 .page-hero p { max-width: 53ch; margin: 24px 0 0; font-size: 1.08rem; }
@@ -148,7 +185,6 @@ input:focus, select:focus, textarea:focus { outline: 3px solid rgb(208 168 104 /
   .proof-grid > *:first-child { grid-column: 1 / -1; }
   .path-grid, .price-grid { grid-template-columns: 1fr; }
   .steps, .feature-columns { grid-template-columns: 1fr; gap: 28px; }
-  .cta-band .cta-layout { display: grid; align-items: start; }
   .footer-grid { grid-template-columns: repeat(2, 1fr); }
 }
 
@@ -989,3 +1025,334 @@ input, select, textarea { border-radius: 2px; border-color: #b8c0c4; }
 .faq-list summary::after { content: "+"; flex: 0 0 auto; color: var(--gold-dark); font-family: Arial, sans-serif; font-size: 1.75rem; font-weight: 400; }
 .faq-list details[open] summary::after { content: "−"; }
 .faq-list p { max-width: 67ch; margin: 0; padding: 0 50px 27px 0; }
+
+/* Four-up variants. Some content is genuinely four items — the four types of
+   workplace violence, the four mandated record fields — and squeezing them
+   into the three-column default left an orphan on its own row. */
+.principle-grid.is-four, .feature-columns.is-four, .workflow-grid.is-four {
+  grid-template-columns: repeat(4, 1fr);
+}
+.principle-grid.is-four article, .feature-columns.is-four article, .workflow-grid.is-four article {
+  min-height: 0;
+  padding-right: 26px;
+}
+.principle-grid.is-four article + article,
+.feature-columns.is-four article + article,
+.workflow-grid.is-four article + article { padding-left: 26px; }
+.principle-grid.is-four h3, .workflow-grid.is-four h3 { margin-top: 26px; font-size: clamp(1.2rem, 1.6vw, 1.55rem); }
+.principle-grid.is-four p, .feature-columns.is-four p, .workflow-grid.is-four p { max-width: none; }
+
+/* Rows of four wrap to two before collapsing, so the eight IIPP elements read
+   as 4 + 4 rather than 3 + 3 + 2. */
+@media (max-width: 1080px) {
+  .principle-grid.is-four, .feature-columns.is-four, .workflow-grid.is-four { grid-template-columns: repeat(2, 1fr); }
+  .principle-grid.is-four article:nth-child(odd),
+  .feature-columns.is-four article:nth-child(odd),
+  .workflow-grid.is-four article:nth-child(odd) { padding-left: 0; }
+  .principle-grid.is-four article:nth-child(2n),
+  .feature-columns.is-four article:nth-child(2n),
+  .workflow-grid.is-four article:nth-child(2n) { border-right: 0; }
+}
+@media (max-width: 640px) {
+  .principle-grid.is-four, .feature-columns.is-four, .workflow-grid.is-four { grid-template-columns: 1fr; }
+  .principle-grid.is-four article, .feature-columns.is-four article, .workflow-grid.is-four article {
+    padding-left: 0; border-right: 0; border-bottom: 1px solid var(--line);
+  }
+}
+
+/* Long-form legal documents. The existing callout was built for a short
+   aside, so paragraphs and lists inside it took different measures. This
+   holds one column for everything and gives headings a readable rhythm. */
+.legal-doc { max-width: 74ch; }
+.legal-doc h2 {
+  margin: 54px 0 16px;
+  padding-top: 26px;
+  border-top: 1px solid var(--line);
+  font-size: clamp(1.4rem, 2.1vw, 1.95rem);
+  letter-spacing: -.035em;
+}
+.legal-doc > h2:first-child { margin-top: 0; padding-top: 0; border-top: 0; }
+.legal-doc p { max-width: none; margin: 0 0 16px; font-size: 1.02rem; line-height: 1.72; }
+.legal-doc ul { max-width: none; margin: 0 0 18px; padding-left: 22px; }
+.legal-doc li { margin: 0 0 11px; font-size: 1.02rem; line-height: 1.7; }
+.legal-doc li::marker { color: var(--gold-dark); }
+.legal-doc strong { color: var(--ink); font-weight: 700; }
+.legal-doc code {
+  padding: 2px 7px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--paper, #f4f6f8);
+  font-size: .92em;
+}
+
+/* The photo hero centres its eyebrow, headline, and lede, but .hero-actions is
+   a flex row that defaults to flex-start — so the buttons sat off-axis to the
+   left of centred copy. Align them to the block they belong to. */
+.photo-page-hero-content .hero-actions {
+  justify-content: center;
+  align-items: center;
+  margin-top: 34px;
+}
+
+@media (max-width: 720px) {
+  /* The narrow breakpoint turns the row into a full-width stack; keep the
+     secondary link centred rather than stretched like the button. */
+  .photo-page-hero-content .hero-actions > .text-link { justify-self: center; width: auto; }
+}
+
+/* Reference card for the story-grid's left column.
+   That column previously held nothing but an eyebrow, leaving ~40% of the row
+   dead while the heading wrapped at 13ch beside it. On a compliance page the
+   most useful thing to put there is the citation and the at-a-glance facts, so
+   a reader scanning for "which regulation, since when, who does it cover" can
+   stop there without reading the prose. */
+.story-facts {
+  margin: 26px 0 0;
+  border-top: 1px solid var(--ink);
+}
+.story-facts > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 3px;
+  padding: 16px 0;
+  border-bottom: 1px solid var(--line);
+}
+.story-facts dt {
+  color: var(--gold-dark);
+  font-size: .69rem;
+  font-weight: 800;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+}
+.story-facts dd {
+  margin: 0;
+  color: var(--ink);
+  font-family: "Grotesk Latin", "Space Grotesk", Arial, sans-serif;
+  font-size: 1.12rem;
+  font-weight: 600;
+  letter-spacing: -.02em;
+  line-height: 1.3;
+}
+.story-facts .fact-note {
+  /* A span inside the dd, so it needs to be told to break onto its own line —
+     without this it ran on directly after the value. */
+  display: block;
+  margin: 5px 0 0;
+  color: var(--muted);
+  font-family: inherit;
+  font-size: .84rem;
+  font-weight: 400;
+  letter-spacing: 0;
+  line-height: 1.5;
+}
+
+/* With a card in the left column the heading no longer needs to hold the
+   composition on its own, so it can breathe instead of wrapping at 13ch. */
+.story-grid:has(.story-facts) h2 { max-width: 18ch; }
+
+@media (max-width: 860px) {
+  .story-facts { margin-top: 18px; }
+  .story-grid:has(.story-facts) h2 { max-width: none; }
+}
+
+
+/* About's closing block: heading, copy, and now an image, so the right side
+   carries something instead of trailing off. */
+.commitment-grid:has(.commitment-media) {
+  grid-template-columns: minmax(0, .8fr) minmax(0, 1fr) minmax(0, .75fr);
+  gap: clamp(30px, 5vw, 78px);
+  align-items: center;
+}
+.commitment-media {
+  position: relative;
+  margin: 0;
+  min-height: clamp(260px, 26vw, 360px);
+  overflow: hidden;
+  /* Same angled language as the closing CTA, mirrored so the cut leans the
+     other way and the two do not read as the identical shape twice. */
+  clip-path: polygon(0 0, 100% 8%, 100% 92%, 0 100%);
+  background: var(--mist);
+}
+.commitment-media img { width: 100%; height: 100%; object-fit: cover; }
+
+@media (max-width: 980px) {
+  .section-heading:has(p) { grid-template-columns: minmax(0, 1fr); gap: 18px; align-items: start; }
+  .section-heading:has(p) p { grid-column: 1; }
+  .commitment-grid:has(.commitment-media) { grid-template-columns: minmax(0, 1fr); }
+  .commitment-media { clip-path: none; min-height: 240px; }
+}
+
+/* The homepage mirrors this block to the right so it faces the image beside
+   it, which works for a short heading with no body copy. Once the block
+   carries a paragraph, right-aligned prose is just hard to read — so a block
+   with body copy aligns left and drops the auto margins that pushed it over. */
+.brand-method-content:has(> p) { text-align: left; }
+.brand-method-content:has(> p) .brand-heading { margin-right: 0; margin-left: 0; }
+.brand-method-content:has(> p) .brand-heading h2 { margin-left: 0; max-width: 16ch; }
+
+/* That heading's bottom margin exists to clear the three-column grid that
+   follows it on the homepage. With a paragraph instead, it left a gap. */
+.brand-method-content:has(> p) .brand-heading { margin-bottom: 22px; }
+.brand-method-content > p { max-width: 52ch; margin: 0; font-size: 1.03rem; }
+
+/* ── Homepage refinements ─────────────────────────────────────────────────
+   1. The first method column had no left padding while every later one is
+      indented 36px, so it sat flush to the shell edge and the row read as
+      lopsided. Indent it to match. */
+.brand-method-grid article:first-child { padding-left: 36px; }
+
+/* 2. The pricing headline was capped at 10ch, breaking "One clear cost. One
+      accountable training cycle." into four cramped lines beside a wide
+      panel. Give it room to sit on two or three. */
+.brand-pricing-copy h2 { max-width: 18ch; }
+.brand-pricing-copy > p { max-width: 44ch; }
+
+/* 3. Catalog row links sat left inside their own column, leaving a ragged
+      edge against the right rule. Push them to the row's right edge so the
+      three arrows line up. */
+.brand-catalog-list article > a { justify-self: end; text-align: right; }
+
+@media (max-width: 860px) {
+  /* Stacked, the first column no longer has siblings to align against. */
+  .brand-method-grid article:first-child { padding-left: 0; }
+  .brand-catalog-list article > a { justify-self: start; text-align: left; }
+}
+
+/* Assurance band. The previous .45fr/1fr split left the right third of the
+   band empty no matter what went in it. Heading and argument now sit as a
+   pair across the full width, with the four details as a row beneath. */
+.assurance-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr);
+  gap: clamp(32px, 6vw, 96px);
+  align-items: end;
+  margin-bottom: clamp(44px, 6vw, 78px);
+}
+.assurance-head h2 { max-width: 13ch; margin-top: 16px; font-size: clamp(2.3rem, 4vw, 4.5rem); }
+.assurance-head p { max-width: 54ch; margin: 0 0 22px; font-size: 1.05rem; }
+
+.assurance-detail {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  border-top: 1px solid var(--ink);
+}
+.assurance-detail article {
+  padding: 30px 28px 0 0;
+  border-right: 1px solid var(--line);
+}
+.assurance-detail article + article { padding-left: 28px; }
+.assurance-detail article:last-child { border-right: 0; }
+.assurance-detail span {
+  display: block;
+  color: var(--gold-dark);
+  font-size: .7rem;
+  font-weight: 800;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+}
+.assurance-detail h3 { margin-top: 20px; font-size: clamp(1.15rem, 1.6vw, 1.5rem); }
+.assurance-detail p { margin: 12px 0 0; font-size: .93rem; }
+
+@media (max-width: 1080px) {
+  .assurance-detail { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .assurance-detail article:nth-child(odd) { padding-left: 0; }
+  .assurance-detail article:nth-child(2n) { border-right: 0; }
+  .assurance-detail article:nth-child(n+3) { padding-top: 34px; }
+}
+@media (max-width: 720px) {
+  .assurance-head { grid-template-columns: minmax(0, 1fr); align-items: start; gap: 20px; }
+  .assurance-detail { grid-template-columns: minmax(0, 1fr); }
+  .assurance-detail article {
+    padding: 26px 0 0; border-right: 0; border-bottom: 1px solid var(--line); padding-bottom: 26px;
+  }
+  .assurance-detail article:last-child { border-bottom: 0; }
+}
+
+/* =====================================================================
+   Interior-page defaults. The homepage runs on its own .brand-* system
+   and is deliberately untouched by everything below.
+   ===================================================================== */
+
+/* Proof band: four equal cards, figure over label rather than side by side. */
+.proof-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.proof-grid > * {
+  min-height: 150px;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 9px;
+  padding: 32px 30px;
+}
+.proof-grid strong { font-size: clamp(1.55rem, 2.5vw, 2.3rem); letter-spacing: -.045em; line-height: 1.04; }
+
+/* Story section: copy left, image right. The reference card that used to sit
+   in the left column repeated what the prose already said. */
+.story-grid.has-media {
+  grid-template-columns: minmax(0, 1.02fr) minmax(0, .98fr);
+  gap: clamp(36px, 6vw, 104px);
+  align-items: center;
+}
+.story-grid.has-media > .story-copy { padding-top: 0; }
+.story-grid.has-media > .story-copy::before { display: none; }
+.story-grid.has-media .story-copy .eyebrow { display: block; margin: 0 0 18px; }
+.story-grid.has-media h2 { max-width: 16ch; }
+.story-media { margin: 0; overflow: hidden; background: var(--mist); }
+.story-media img {
+  width: 100%;
+  height: clamp(360px, 34vw, 540px);
+  object-fit: cover;
+  clip-path: polygon(0 0, 100% 6%, 100% 100%, 0 94%);
+}
+
+/* Section headings centre over their description, then the content beneath. */
+.section-heading { max-width: 880px; margin-inline: auto; text-align: center; }
+.section-heading h2 { max-width: 22ch; margin-inline: auto; }
+.section-heading p { max-width: 62ch; margin: 22px auto 0; }
+.faq-list { margin-inline: auto; }
+
+/* Four items in the narrow right column of a two-column intro read as a 2x2,
+   not as four squeezed slivers. */
+.feature-columns.is-four { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.feature-columns.is-four article:nth-child(odd) { padding-left: 0; }
+.feature-columns.is-four article:nth-child(2n) { border-right: 0; }
+.feature-columns.is-four article:nth-child(-n+2) { padding-bottom: 30px; border-bottom: 1px solid var(--line); }
+.feature-columns.is-four article:nth-child(n+3) { padding-top: 30px; }
+
+/* Three-across rows carry the homepage method treatment. */
+.workflow-grid { grid-template-columns: 1.1fr 1fr 1fr; border-top-color: var(--ink); }
+.workflow-grid article { min-height: 315px; padding: 30px 36px 30px 0; }
+.workflow-grid article + article { padding-left: 36px; }
+.workflow-grid h3 { font-size: clamp(1.55rem, 2.4vw, 2.5rem); }
+/* The homepage fills the space above each heading with an uppercase label;
+   where a row has none, the heading starts at the top of the card instead
+   of floating below an empty band. */
+.workflow-grid article:not(:has(> span)) h3 { margin-top: 0; }
+.workflow-grid article:has(> span) h3 { margin-top: 76px; }
+.workflow-grid p { max-width: 28ch; margin-top: 15px; font-size: .95rem; }
+
+@media (max-width: 1080px) {
+  .proof-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .proof-grid > *:nth-child(2n) { border-right: 0; }
+  .proof-grid > *:nth-child(-n+2) { border-bottom: 1px solid var(--line); }
+}
+@media (max-width: 860px) {
+  .story-grid.has-media { grid-template-columns: minmax(0, 1fr); gap: 34px; }
+  .story-media img { height: clamp(260px, 52vw, 380px); }
+  .section-heading { text-align: left; margin-inline: 0; }
+  .section-heading h2, .section-heading p { margin-inline: 0; }
+  .feature-columns.is-four { grid-template-columns: minmax(0, 1fr); }
+  .feature-columns.is-four article,
+  .feature-columns.is-four article:nth-child(-n+2),
+  .feature-columns.is-four article:nth-child(n+3) {
+    padding: 30px 0; border-right: 0; border-bottom: 1px solid var(--line);
+  }
+  .feature-columns.is-four article:last-child { border-bottom: 0; }
+  .workflow-grid { grid-template-columns: minmax(0, 1fr); }
+  .workflow-grid article, .workflow-grid article + article { min-height: auto; padding: 28px 0; }
+  .workflow-grid h3 { margin-top: 22px; }
+}
+@media (max-width: 560px) {
+  .proof-grid { grid-template-columns: minmax(0, 1fr); }
+  .proof-grid > * { border-right: 0; border-bottom: 1px solid var(--line); }
+  .proof-grid > *:last-child { border-bottom: 0; }
+}

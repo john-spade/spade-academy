@@ -38,8 +38,8 @@
           <a href="/about/">About Us</a>
         </nav>
         <div class="nav-actions">
-          <a class="nav-signin" href="/login/">Sign in</a>
-          <a class="button button-small" href="/ca-mandates/sb-553/">Buy seats · $9.99</a>
+          <a class="nav-signin" href="{{ site.appUrl }}/login">Sign in</a>
+          <a class="button button-small" href="{{ site.appUrl }}/signup">Create account</a>
         </div>
         <details class="mobile-menu">
           <summary aria-label="Open site menu"><span></span><span></span><span></span></summary>
@@ -55,8 +55,8 @@
             <a href="/resources/">Resources</a>
             <a href="/faq/">FAQ</a>
             <a href="/about/">About Us</a>
-            <a href="/login/">Sign in</a>
-            <a class="button" href="/ca-mandates/sb-553/">Buy seats · $9.99</a>
+            <a href="{{ site.appUrl }}/login">Sign in</a>
+            <a class="button" href="{{ site.appUrl }}/signup">Create account</a>
           </nav>
         </details>
       </div>
@@ -86,7 +86,7 @@
           <a href="/contact/">Contact us</a>
           <a href="/resources/">Resources</a>
           <a href="/certificate/">Verify a certificate</a>
-          <a href="/login/">Learner login</a>
+          <a href="{{ site.appUrl }}/login">Sign in</a>
         </div>
         <div>
           <h2>Talk to us</h2>
@@ -118,13 +118,27 @@
           });
         }
 
-        const method = document.querySelector('.brand-method');
-        const methodImage = method && method.querySelector('.brand-method-image');
-        const methodContent = method && method.querySelector('.brand-method-content');
-        if (method && methodImage && methodContent) {
-          gsap.from(methodImage, { scrollTrigger: { trigger: method, start: 'top 70%' }, x: -48, opacity: 0, duration: .7, ease: 'power3.out' });
-          gsap.from(methodContent, { scrollTrigger: { trigger: method, start: 'top 70%' }, x: 48, opacity: 0, duration: .7, ease: 'power3.out' });
-        }
+        // Every .brand-method on the page, not just the first. querySelector
+        // left later sections on inner pages permanently at opacity 0.
+        gsap.utils.toArray('.brand-method').forEach(function (method) {
+          const methodImage = method.querySelector('.brand-method-image');
+          const methodContent = method.querySelector('.brand-method-content');
+          if (!methodImage || !methodContent) return;
+
+          // once + clearProps so the element ends up with no inline styles at
+          // all. A reveal that can strand content invisible is worse than no
+          // reveal, and this one had no way back if the trigger never fired.
+          const options = {
+            scrollTrigger: { trigger: method, start: 'top 78%', once: true },
+            opacity: 0, duration: .7, ease: 'power3.out', clearProps: 'all'
+          };
+          gsap.from(methodImage, Object.assign({ x: -48 }, options));
+          gsap.from(methodContent, Object.assign({ x: 48 }, options));
+        });
+
+        // Images settle after layout, so positions computed before they load
+        // are wrong and triggers fire at the wrong scroll offset.
+        window.addEventListener('load', function () { ScrollTrigger.refresh(); });
 
         gsap.utils.toArray('.button').forEach(function (button) {
           button.addEventListener('mouseenter', function () { gsap.to(button, { scale: 1.02, y: -1, duration: .2, ease: 'power2.out' }); });
