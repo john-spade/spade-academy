@@ -1,0 +1,141 @@
+{%- set pageTitle = title or site.name -%}
+{%- set fullTitle = pageTitle if pageTitle == site.name else pageTitle + " | " + site.name -%}
+{%- set pageDescription = description or site.description -%}
+{%- set canonical = page.url | absoluteUrl -%}
+{%- set ogImage = (socialImage or site.socialImage) | absoluteUrl -%}
+
+<title>{{ fullTitle }}</title>
+<meta name="description" content="{{ pageDescription }}">
+<link rel="canonical" href="{{ canonical }}">
+
+{# max-image-preview:large and max-snippet:-1 let search and answer engines
+   quote the page at length and show a full-size image. Without them, Google
+   truncates snippets and AI overviews have less to cite. #}
+<meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1">
+
+<meta property="og:type" content="{{ ogType or 'website' }}">
+<meta property="og:site_name" content="{{ site.name }}">
+<meta property="og:locale" content="en_US">
+<meta property="og:title" content="{{ pageTitle }}">
+<meta property="og:description" content="{{ pageDescription }}">
+<meta property="og:url" content="{{ canonical }}">
+<meta property="og:image" content="{{ ogImage }}">
+<meta property="og:image:alt" content="{{ socialImageAlt or 'Verge Academy — California compliance training' }}">
+
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="{{ pageTitle }}">
+<meta name="twitter:description" content="{{ pageDescription }}">
+<meta name="twitter:image" content="{{ ogImage }}">
+
+{# Publisher entity, emitted on every page so the organization resolves
+   consistently wherever a crawler enters the site. #}
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "Organization",
+      "@id": "{{ site.url }}/#organization",
+      "name": {{ site.name | dump | safe }},
+      "legalName": {{ site.legalName | dump | safe }},
+      "url": "{{ site.url }}/",
+      "description": {{ site.description | dump | safe }},
+      "email": {{ site.email | dump | safe }},
+      "telephone": {{ site.phone | dump | safe }},
+      "foundingDate": "{{ site.foundingYear }}",
+      "areaServed": { "@type": "State", "name": {{ site.areaServed | dump | safe }} },
+      "address": {
+        "@type": "PostalAddress",
+        "addressLocality": {{ site.address.locality | dump | safe }},
+        "addressRegion": {{ site.address.region | dump | safe }},
+        "addressCountry": {{ site.address.country | dump | safe }}
+      },
+      "parentOrganization": {
+        "@type": "Organization",
+        "name": {{ site.parentOrganization.name | dump | safe }},
+        "url": {{ site.parentOrganization.url | dump | safe }},
+        "description": {{ site.parentOrganization.description | dump | safe }}
+      },
+      "sameAs": {{ site.sameAs | dump | safe }}
+    },
+    {
+      "@type": "WebSite",
+      "@id": "{{ site.url }}/#website",
+      "url": "{{ site.url }}/",
+      "name": {{ site.name | dump | safe }},
+      "description": {{ site.description | dump | safe }},
+      "publisher": { "@id": "{{ site.url }}/#organization" },
+      "inLanguage": "en-US"
+    },
+    {
+      "@type": "WebPage",
+      "@id": "{{ canonical }}#webpage",
+      "url": "{{ canonical }}",
+      "name": {{ pageTitle | dump | safe }},
+      "description": {{ pageDescription | dump | safe }},
+      "isPartOf": { "@id": "{{ site.url }}/#website" },
+      "about": { "@id": "{{ site.url }}/#organization" },
+      "inLanguage": "en-US"
+    }
+  ]
+}
+</script>
+
+{# Course pages declare themselves in front matter. Course structured data is
+   what puts a training programme into course carousels and lets an answer
+   engine state the provider, price and renewal cadence accurately. #}
+{%- if courseSchema %}
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "Course",
+  "name": {{ courseSchema.name | dump | safe }},
+  "description": {{ courseSchema.description | dump | safe }},
+  "url": "{{ canonical }}",
+  "provider": { "@id": "{{ site.url }}/#organization" },
+  "inLanguage": "en-US",
+  "educationalLevel": "Professional",
+  "audience": {
+    "@type": "EducationalAudience",
+    "educationalRole": {{ (courseSchema.audience or "Employee") | dump | safe }}
+  },
+  "teaches": {{ courseSchema.teaches | dump | safe }},
+  "coursePrerequisites": "None",
+  "hasCourseInstance": {
+    "@type": "CourseInstance",
+    "courseMode": "online",
+    "courseWorkload": {{ courseSchema.workload | dump | safe }}
+  }{% if courseSchema.price %},
+  "offers": {
+    "@type": "Offer",
+    "price": "{{ courseSchema.price }}",
+    "priceCurrency": "USD",
+    "category": "Paid",
+    "availability": "https://schema.org/InStock",
+    "url": "{{ site.appUrl }}/signup"
+  }{% endif %}
+}
+</script>
+{%- endif %}
+
+{# Long-form guidance is marked up as an Article so it can be cited with an
+   author and a date rather than treated as an anonymous page. #}
+{%- if articleSchema %}
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "Article",
+  "headline": {{ articleSchema.headline | dump | safe }},
+  "description": {{ articleSchema.description | dump | safe }},
+  "url": "{{ canonical }}",
+  "mainEntityOfPage": { "@id": "{{ canonical }}#webpage" },
+  "author": { "@id": "{{ site.url }}/#organization" },
+  "publisher": { "@id": "{{ site.url }}/#organization" },
+  "datePublished": "{{ articleSchema.datePublished | isoDate }}",
+  "dateModified": "{{ articleSchema.dateModified | isoDate }}",
+  "articleSection": {{ (articleSchema.section or "Compliance") | dump | safe }},
+  "inLanguage": "en-US"{% if articleSchema.image %},
+  "image": "{{ articleSchema.image | absoluteUrl }}"{% endif %}
+}
+</script>
+{%- endif %}

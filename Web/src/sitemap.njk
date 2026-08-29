@@ -1,0 +1,15 @@
+---
+permalink: /sitemap.xml
+eleventyExcludeFromCollections: true
+---
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+{%- for item in collections.indexable %}
+  <url>
+    <loc>{{ item.url | absoluteUrl }}</loc>
+    <lastmod>{{ item.date | isoDate }}</lastmod>
+    <changefreq>{% if item.url == "/" %}weekly{% elif "/resources/" in item.url or "/news/" in item.url %}monthly{% else %}monthly{% endif %}</changefreq>
+    <priority>{% if item.url == "/" %}1.0{% elif item.url == "/pricing/" or "/ca-mandates/" in item.url %}0.9{% elif "/employer-tools/" in item.url or item.url == "/employers/" or item.url == "/courses/" %}0.8{% elif item.url == "/privacy/" or item.url == "/terms/" %}0.3{% else %}0.6{% endif %}</priority>
+  </url>
+{%- endfor %}
+</urlset>

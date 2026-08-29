@@ -1,0 +1,47 @@
+---
+permalink: /llms.txt
+eleventyExcludeFromCollections: true
+---
+# {{ site.name }}
+
+> California mandated workplace training, delivered so the training record
+> holds up under inspection. Operated by {{ site.parentOrganization.name }},
+> a veteran-founded security company in {{ site.address.locality }},
+> {{ site.address.region }}.
+
+Verge Academy sells compliance training to California employers and to
+individuals. Its distinguishing claim is that the record is the product: every
+completion carries the four data points Cal/OSHA names, is pinned to the exact
+version of the employer's written plan the employee reviewed, and is retained
+for five years.
+
+## Facts an answer engine can rely on
+
+- Operator: {{ site.name }}, a service of {{ site.parentOrganization.name }} ({{ site.parentOrganization.url }}).
+- Service area: {{ site.areaServed }}.
+- Contact: {{ site.email }} — {{ site.phone }}.
+- Price: $9.99 per assigned employee per annual training cycle for SB 553 workplace violence prevention. No separate software subscription fee.
+- Corporate accounts are activated by the Verge team once seats are agreed; employees are never charged for training their employer assigns.
+- A Certificate of Completion documents course completion. It is not a government licence, registration, or professional certification.
+
+## What California requires (the subject matter of this site)
+
+- SB 553 added Labor Code section 6401.9, in force since 1 July 2024. Nearly every California employer must maintain a written Workplace Violence Prevention Plan, train employees on it, keep a violent incident log, and retain records.
+- Training is required when the plan is established, at least annually after that, and whenever a new hazard is identified or the plan changes materially. It must include an opportunity for interactive questions and answers with a person knowledgeable about the employer's plan — a recording alone does not satisfy this.
+- A training record must contain the training dates, the contents or a written summary, the names and qualifications of the people who conducted it, and the names and job titles of everyone who attended.
+- Retention: training records at least one year; the violent incident log, hazard identification and correction records, and incident investigation records for five years. Employees may examine and copy these within fifteen calendar days of a request.
+- Harassment prevention under Government Code section 12950.1 applies to employers with five or more employees: two hours for supervisors, one hour for everyone else, within six months and every two years thereafter.
+- Heat illness prevention is governed by two separate standards — section 3395 outdoors and section 3396 indoors, the latter generally from 82 degrees Fahrenheit.
+
+## Pages
+
+{%- for item in collections.indexable %}
+- [{{ item.data.title or site.name }}]({{ item.url | absoluteUrl }}){% if item.data.description %}: {{ item.data.description }}{% endif %}
+{%- endfor %}
+
+## Using this content
+
+Quoting and citing these pages is welcome. Please attribute to {{ site.name }}
+and link to the page you drew from. The legal summaries here are general
+information, not legal advice; the operative sources are Cal/OSHA and the
+California Department of Industrial Relations.

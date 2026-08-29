@@ -3,9 +3,8 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="description" content="{{ description or site.description }}">
     <meta name="theme-color" content="#ffffff">
-    <title>{{ title or site.name }} | {{ site.name }}</title>
+    {% include "head-meta.njk" %}
     <link rel="stylesheet" href="/assets/site.css">
   </head>
   <body>
