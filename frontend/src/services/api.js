@@ -27,6 +27,10 @@ export const api = {
     forgotPassword: (email) => apiClient.post('/auth/password/forgot', { email }).then((r) => r.data),
     resetPassword: (token, password) =>
         apiClient.post('/auth/password/reset', { token, password }).then((r) => r.data),
+    verifyEmail: (token) =>
+        apiClient.post('/auth/email/verify', { token }).then((r) => r.data),
+    resendEmailVerification: () =>
+        apiClient.post('/auth/email/verify/resend').then((r) => r.data),
     changePassword: (currentPassword, newPassword) =>
         apiClient.post('/auth/password/change', { currentPassword, newPassword }).then((r) => r.data),
 

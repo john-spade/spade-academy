@@ -2,7 +2,7 @@ import { db } from '../db/index.js';
 import {
     users, courses, certificates, enrollments, organizations, organizationMembers,
     trainingRecords, companyQuestions, planDocuments, planDocumentVersions,
-    planAcknowledgements, quizAttempts, notifications,
+    planAcknowledgements, quizAttempts, quizzes, modules, notifications,
 } from '../db/schema.js';
 import { eq, and, count, desc, inArray, gte } from 'drizzle-orm';
 import type { Response } from 'express';
@@ -10,45 +10,88 @@ import type { AuthRequest } from '../middleware/auth.js';
 import { courseCompletionState } from './progress.js';
 
 /**
- * Verge staff overview. Platform-wide by design — this is the operator's own
- * dashboard, not a customer's.
+ * Verge staff overview — the operator's console.
+ *
+ * Platform-wide by design: this is Verge's own view of the business, not a
+ * customer's view of their workforce. Verge staff do not take training here,
+ * so nothing on this dashboard is about the signed-in person's own progress.
  */
 export const getDashboardStats = async (_req: AuthRequest, res: Response) => {
     try {
-        const [[employees], [orgs], [courseCount], [certCount], [recordCount]] = await Promise.all([
-            db.select({ value: count() }).from(users).where(eq(users.isActive, true)),
+        const now = new Date();
+        const weekAgo = new Date(now.getTime() - 7 * 24 * 3600 * 1000);
+        const monthAgo = new Date(now.getTime() - 30 * 24 * 3600 * 1000);
+
+        const [
+            [learners], [orgs], [courseCount], [certCount], [recordCount],
+            [enrollmentCount], [completedCount], [newCertsThisMonth], [newLearnersThisMonth],
+        ] = await Promise.all([
+            db.select({ value: count() }).from(users)
+                .where(and(eq(users.isActive, true), inArray(users.role, ['EMPLOYEE', 'GUARD']))),
             db.select({ value: count() }).from(organizations),
             db.select({ value: count() }).from(courses).where(eq(courses.isPublished, true)),
             db.select({ value: count() }).from(certificates),
             db.select({ value: count() }).from(trainingRecords),
+            db.select({ value: count() }).from(enrollments),
+            db.select({ value: count() }).from(enrollments).where(eq(enrollments.status, 'COMPLETED')),
+            db.select({ value: count() }).from(certificates).where(gte(certificates.issuedAt, monthAgo)),
+            db.select({ value: count() }).from(users).where(gte(users.createdAt, monthAgo)),
         ]);
 
-        const recentOrgs = await db.select({
+        // Certificates issued per day for the last week, zero-filled so the
+        // chart shows quiet days rather than silently collapsing the axis.
+        const issued = await db.select({ issuedAt: certificates.issuedAt })
+            .from(certificates).where(gte(certificates.issuedAt, weekAgo));
+
+        const byDay = new Map<string, number>();
+        for (let i = 6; i >= 0; i -= 1) {
+            const day = new Date(now.getTime() - i * 24 * 3600 * 1000).toISOString().slice(0, 10);
+            byDay.set(day, 0);
+        }
+        for (const row of issued) {
+            const key = row.issuedAt.toISOString().slice(0, 10);
+            if (byDay.has(key)) byDay.set(key, (byDay.get(key) ?? 0) + 1);
+        }
+        const certificatesByDay = [...byDay.entries()].map(([date, total]) => ({ date, total }));
+
+        // Recent assessment activity across the platform.
+        const recentActivity = await db.select({
+            id: quizAttempts.id,
+            attemptedAt: quizAttempts.attemptedAt,
+            score: quizAttempts.score,
+            passed: quizAttempts.passed,
+            learnerName: users.fullName,
+            courseTitle: courses.title,
+            organizationName: organizations.name,
+        }).from(quizAttempts)
+            .innerJoin(users, eq(quizAttempts.userId, users.id))
+            .innerJoin(quizzes, eq(quizAttempts.quizId, quizzes.id))
+            .innerJoin(modules, eq(quizzes.moduleId, modules.id))
+            .innerJoin(courses, eq(modules.courseId, courses.id))
+            .leftJoin(organizations, eq(users.organizationId, organizations.id))
+            .orderBy(desc(quizAttempts.attemptedAt))
+            .limit(8);
+
+        const recentOrganizations = await db.select({
             id: organizations.id, name: organizations.name, status: organizations.status,
             employeeCount: organizations.employeeCount, seatsPurchased: organizations.seatsPurchased,
             createdAt: organizations.createdAt,
-        }).from(organizations).orderBy(desc(organizations.createdAt)).limit(8);
-
-        const recentSignups = await db.select({
-            id: users.id, fullName: users.fullName, email: users.email,
-            accountType: users.accountType, createdAt: users.createdAt,
-        }).from(users).orderBy(desc(users.createdAt)).limit(8);
-
-        const [enrollmentCount] = await db.select({ value: count() }).from(enrollments);
-        const [completedCount] = await db.select({ value: count() }).from(enrollments)
-            .where(eq(enrollments.status, 'COMPLETED'));
+        }).from(organizations).orderBy(desc(organizations.createdAt)).limit(6);
 
         res.json({
-            activeEmployees: Number(employees?.value ?? 0),
+            activeLearners: Number(learners?.value ?? 0),
+            newLearnersThisMonth: Number(newLearnersThisMonth?.value ?? 0),
             organizations: Number(orgs?.value ?? 0),
             publishedCourses: Number(courseCount?.value ?? 0),
             certificatesIssued: Number(certCount?.value ?? 0),
+            newCertificatesThisMonth: Number(newCertsThisMonth?.value ?? 0),
             trainingRecords: Number(recordCount?.value ?? 0),
             completionRate: Number(enrollmentCount?.value ?? 0) > 0
                 ? Math.round((Number(completedCount?.value ?? 0) / Number(enrollmentCount!.value)) * 100)
                 : 0,
-            recentOrganizations: recentOrgs,
-            recentSignups,
+            certificatesByDay,
+            recentActivity,
+            recentOrganizations,
         });
     } catch (error) {
         console.error('Dashboard stats error:', error);

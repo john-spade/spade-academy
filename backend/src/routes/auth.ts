@@ -3,6 +3,7 @@ import { z } from 'zod';
 import {
     login, getMe, registerPersonal, registerCorporate, refresh,
     inspectInvite, acceptInvite, requestPasswordReset, resetPassword, changePassword,
+    verifyEmail, resendEmailVerification,
 } from '../controllers/auth.js';
 import { authMiddleware } from '../middleware/auth.js';
 import { validate } from '../middleware/validate.js';
@@ -26,6 +27,7 @@ const corporateSchema = z.object({
     workEmail: z.string().trim().email('Enter a valid work email address'),
     password: z.string().min(10, 'Password must be at least 10 characters'),
     jobTitle: z.string().trim().max(120).optional(),
+    contactPhone: z.string().trim().max(40).optional(),
     employeeCount: z.coerce.number().int().min(0).max(1_000_000).optional(),
     caLocations: z.array(z.string().trim().max(160)).max(200).optional(),
     trainingNeed: z.string().trim().max(2000).optional(),
@@ -43,6 +45,11 @@ router.post('/invites/accept', authLimiter, validate(z.object({
     token: z.string().min(10),
     password: z.string().min(10, 'Password must be at least 10 characters'),
 })), acceptInvite);
+
+router.post('/email/verify', authLimiter, validate(z.object({
+    token: z.string().min(10),
+})), verifyEmail);
+router.post('/email/verify/resend', authMiddleware, authLimiter, resendEmailVerification);
 
 router.post('/password/forgot', authLimiter, requestPasswordReset);
 router.post('/password/reset', authLimiter, validate(z.object({

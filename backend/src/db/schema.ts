@@ -44,6 +44,9 @@ export const users = pgTable('users', {
     // Set when an account was created by an invite and still holds a temporary
     // credential. Blocks everything except the password-set endpoint.
     mustChangePassword: boolean('must_change_password').default(false).notNull(),
+    // Set the moment a self-registered address proves it can receive mail.
+    // Invited accounts are verified on arrival: the invite itself was the proof.
+    emailVerifiedAt: timestamp('email_verified_at'),
     isActive: boolean('is_active').default(true).notNull(),
     lastLoginAt: timestamp('last_login_at'),
     createdAt: timestamp('created_at').defaultNow().notNull(),
@@ -105,6 +108,15 @@ export const invites = pgTable('invites', {
 }));
 
 // Password reset, same hashed single-use pattern as invites.
+export const emailVerifications = pgTable('email_verifications', {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: uuid('user_id').references(() => users.id).notNull(),
+    tokenHash: text('token_hash').notNull().unique(),
+    expiresAt: timestamp('expires_at').notNull(),
+    usedAt: timestamp('used_at'),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+});
+
 export const passwordResets = pgTable('password_resets', {
     id: uuid('id').primaryKey().defaultRandom(),
     userId: uuid('user_id').references(() => users.id).notNull(),

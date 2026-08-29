@@ -16,6 +16,7 @@ const ResetPasswordPage = lazy(() => import('./pages/ResetPasswordPage'));
 const ForgotPasswordPage = lazy(() => import('./pages/ForgotPasswordPage'));
 const VerifyCertificatePage = lazy(() => import('./pages/VerifyCertificatePage'));
 const VerifyCertificateEntry = lazy(() => import('./pages/VerifyCertificateEntry'));
+const VerifyEmailPage = lazy(() => import('./pages/VerifyEmailPage'));
 const SetPasswordPage = lazy(() => import('./pages/SetPasswordPage'));
 
 const PersonalDashboardPage = lazy(() => import('./pages/PersonalDashboardPage'));
@@ -104,6 +105,9 @@ function AppRoutes() {
                     element={loading ? <LoadingScreen /> : user ? <Navigate to="/" replace /> : <SignupPage />}
                 />
                 <Route path="/accept-invite" element={<AcceptInvitePage />} />
+                {/* Public: opened from the confirmation email, possibly on a
+                    device that is not signed in. */}
+                <Route path="/verify-email" element={<VerifyEmailPage />} />
                 <Route path="/reset-password" element={<ResetPasswordPage />} />
                 <Route path="/forgot-password" element={<ForgotPasswordPage />} />
                 {/* Reached from the QR code printed on every certificate. */}

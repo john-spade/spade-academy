@@ -56,6 +56,7 @@ export const ACCESS_TOKEN_TTL = process.env.ACCESS_TOKEN_TTL || '2h';
 export const REFRESH_TOKEN_TTL = process.env.REFRESH_TOKEN_TTL || '30d';
 export const INVITE_TTL_DAYS = Number(process.env.INVITE_TTL_DAYS || 14);
 export const PASSWORD_RESET_TTL_MINUTES = Number(process.env.PASSWORD_RESET_TTL_MINUTES || 60);
+export const EMAIL_VERIFY_TTL_HOURS = Number(process.env.EMAIL_VERIFY_TTL_HOURS || 48);
 
 // Upload limits. Videos are large; everything else is not.
 export const MAX_VIDEO_BYTES = Number(process.env.MAX_VIDEO_BYTES || 2 * 1024 * 1024 * 1024);

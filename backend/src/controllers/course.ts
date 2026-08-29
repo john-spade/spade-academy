@@ -32,7 +32,9 @@ export const getCourses = async (req: AuthRequest, res: Response) => {
             LEFT JOIN modules m ON c.id = m.course_id
             LEFT JOIN lessons l ON m.id = l.module_id
             WHERE 1=1
-            ${req.user?.role === 'GUARD' ? sql`AND c.is_published = true` : sql``}
+            -- Only Verge staff see drafts. GUARD is the legacy spelling of EMPLOYEE,
+            -- so this tests for staff rather than listing every learner role.
+            ${req.user?.role === 'ADMIN' ? sql`` : sql`AND c.is_published = true`}
             GROUP BY c.id
             ORDER BY c.order ASC
         `);

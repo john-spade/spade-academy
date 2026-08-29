@@ -65,6 +65,17 @@ export const inviteEmail = (params: { fullName: string; organizationName: string
     ),
 });
 
+export const verifyEmailEmail = (params: { fullName: string; url: string; hours: number }): MailMessage => ({
+    to: '',
+    subject: 'Confirm your email address',
+    text: `Hi ${params.fullName},\n\nConfirm this address to finish setting up your Verge Academy account:\n${params.url}\n\nThe link expires in ${params.hours} hours. If you did not create an account, you can ignore this message.`,
+    html: shell(
+        'Confirm your email address',
+        `<p>Hi ${params.fullName},</p><p>Confirm this address to finish setting up your account. Your training records are issued against it, so it needs to be one you can actually reach.</p><p>The link expires in ${params.hours} hours. If you did not create an account, no action is needed.</p>`,
+        { label: 'Confirm email address', url: params.url },
+    ),
+});
+
 export const passwordResetEmail = (params: { fullName: string; url: string; minutes: number }): MailMessage => ({
     to: '',
     subject: 'Reset your Verge Academy password',

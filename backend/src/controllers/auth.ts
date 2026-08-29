@@ -1,7 +1,7 @@
 import type { Request, Response } from 'express';
 import { db } from '../db/index.js';
-import { users, organizations, organizationMembers, invites, passwordResets } from '../db/schema.js';
-import { eq, and } from 'drizzle-orm';
+import { users, organizations, organizationMembers, invites, passwordResets, emailVerifications } from '../db/schema.js';
+import { eq, and, isNull } from 'drizzle-orm';
 import {
     comparePassword,
     generateAccessToken,
@@ -12,8 +12,8 @@ import {
     hashToken,
     validatePasswordStrength,
 } from '../utils/auth.js';
-import { FRONTEND_URL, PASSWORD_RESET_TTL_MINUTES } from '../config.js';
-import { sendMail, passwordResetEmail } from '../services/mailer.js';
+import { FRONTEND_URL, PASSWORD_RESET_TTL_MINUTES, EMAIL_VERIFY_TTL_HOURS } from '../config.js';
+import { sendMail, verifyEmailEmail, passwordResetEmail } from '../services/mailer.js';
 import { recordAudit } from '../services/audit.js';
 import type { AuthRequest } from '../middleware/auth.js';
 
@@ -33,6 +33,8 @@ const toPublicUser = (user: any) => ({
     memberRole: user.memberRole,
     locale: user.locale,
     mustChangePassword: user.mustChangePassword,
+    // Null until the address proves it can receive mail. Drives the banner.
+    emailVerifiedAt: user.emailVerifiedAt ?? null,
     isActive: user.isActive,
 });
 
@@ -40,6 +42,36 @@ const issueTokens = (user: { id: string; role: string }) => ({
     accessToken: generateAccessToken(user),
     refreshToken: generateRefreshToken(user),
 });
+
+/**
+ * Issues a fresh confirmation link and mails it.
+ *
+ * Any earlier unused token for the same account is spent first, so a resend
+ * invalidates the previous link rather than leaving several live at once.
+ * Delivery never blocks registration: the account exists either way and the
+ * link can be reissued from the banner in the app.
+ */
+const sendEmailVerification = async (user: { id: string; fullName: string; email: string | null }) => {
+    if (!user.email) return;
+
+    await db.update(emailVerifications)
+        .set({ usedAt: new Date() })
+        .where(and(eq(emailVerifications.userId, user.id), isNull(emailVerifications.usedAt)));
+
+    const { token, tokenHash } = createSingleUseToken();
+    await db.insert(emailVerifications).values({
+        userId: user.id,
+        tokenHash,
+        expiresAt: new Date(Date.now() + EMAIL_VERIFY_TTL_HOURS * 3_600_000),
+    });
+
+    const message = verifyEmailEmail({
+        fullName: user.fullName,
+        url: `${FRONTEND_URL}/verify-email?token=${token}`,
+        hours: EMAIL_VERIFY_TTL_HOURS,
+    });
+    await sendMail({ ...message, to: user.email });
+};
 
 /**
  * PERSONAL onboarding: fast, self-service.
@@ -70,6 +102,8 @@ export const registerPersonal = async (req: Request, res: Response) => {
             isActive: true,
         }).returning();
 
+        await sendEmailVerification(user);
+
         return res.status(201).json({ user: toPublicUser(user), ...issueTokens(user) });
     } catch (error) {
         console.error('Personal registration error:', error);
@@ -84,7 +118,7 @@ export const registerPersonal = async (req: Request, res: Response) => {
  */
 export const registerCorporate = async (req: Request, res: Response) => {
     const {
-        organizationName, adminName, workEmail, password, jobTitle,
+        organizationName, adminName, workEmail, password, jobTitle, contactPhone,
         employeeCount, caLocations, trainingNeed, planVersion, defaultLocale,
     } = req.body || {};
 
@@ -346,6 +380,53 @@ export const requestPasswordReset = async (req: Request, res: Response) => {
     } catch (error) {
         console.error('Password reset request error:', error);
         res.json(generic);
+    }
+};
+
+/**
+ * Confirms an address from the emailed link.
+ *
+ * Public by design: the token is the credential, and the person clicking it
+ * may not be signed in on the device that opened their mail.
+ */
+export const verifyEmail = async (req: Request, res: Response) => {
+    const token = typeof req.body?.token === 'string' ? req.body.token : '';
+    if (!token) return res.status(400).json({ message: 'This confirmation link is not valid.' });
+
+    try {
+        const [record] = await db.select().from(emailVerifications)
+            .where(eq(emailVerifications.tokenHash, hashToken(token))).limit(1);
+
+        if (!record || record.usedAt || record.expiresAt.getTime() < Date.now()) {
+            return res.status(400).json({ message: 'This confirmation link has already been used or has expired.' });
+        }
+
+        await db.transaction(async (tx) => {
+            await tx.update(emailVerifications).set({ usedAt: new Date() }).where(eq(emailVerifications.id, record.id));
+            await tx.update(users).set({ emailVerifiedAt: new Date() }).where(eq(users.id, record.userId));
+        });
+
+        return res.json({ message: 'Your email address is confirmed.' });
+    } catch (error) {
+        console.error('Email verification error:', error);
+        return res.status(500).json({ message: 'Internal server error' });
+    }
+};
+
+/** Reissues a confirmation link for the signed-in account. */
+export const resendEmailVerification = async (req: Request, res: Response) => {
+    const actor = (req as any).actor ?? (req as any).user;
+    const done = { message: 'If that address still needs confirming, a new link is on its way.' };
+
+    try {
+        const [user] = await db.select().from(users).where(eq(users.id, actor.id)).limit(1);
+        if (!user || !user.email || user.emailVerifiedAt) return res.json(done);
+
+        await sendEmailVerification(user);
+        return res.json(done);
+    } catch (error) {
+        console.error('Resend verification error:', error);
+        return res.json(done);
     }
 };
 
