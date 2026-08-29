@@ -1,13 +1,52 @@
 ---
 layout: layout.njk
-title: Invite Link Deployment
-description: Roll out assigned training with single-use email invitations — no shared passwords to distribute.
+title: Invite link deployment
+description: Roll out assigned training with single-use email invitations. No shared passwords, no helpdesk tickets, and a training record that names one person per completion.
 ---
-<section class="page-hero"><div class="shell editorial-hero"><span class="eyebrow">Employer tool</span><h1>Roll out training without handing out passwords.</h1><p>Upload your roster and every employee receives their own single-use link. They set their own password on first use &mdash; there is no shared credential to circulate, and nothing for you to reset by hand.</p><div class="hero-actions"><a class="button" href="/contact/">Plan your rollout</a><a class="text-link" href="/ca-mandates/sb-553/">View SB 553 training</a></div></div></section>
-<section class="section"><div class="shell"><div class="section-heading"><h2>Less friction between assignment and completion.</h2><p>Most rollouts stall at the moment an employee has to work out how to sign in. Removing that step is the cheapest way to lift completion.</p></div><div class="feature-grid">
-<div class="feature-card"><h3>One link per person</h3><p>Each invitation works once and expires after fourteen days. Resend a fresh one whenever you need to.</p></div>
-<div class="feature-card"><h3>Bulk roster upload</h3><p>Paste a spreadsheet of names, emails, and job titles. Everyone is invited in one pass, with duplicates skipped.</p></div>
-<div class="feature-card"><h3>See who has not started</h3><p>Your dashboard shows exactly who is still waiting to set up, so a stalled rollout is visible rather than silent.</p></div>
-<div class="feature-card"><h3>Works on a phone</h3><p>Employees complete training on the device they already carry. No app to install.</p></div>
+<section class="photo-page-hero"><div class="shell photo-page-hero-frame"><img class="photo-page-hero-image" src="https://images.pexels.com/photos/4483942/pexels-photo-4483942.jpeg" alt="Warehouse employee scanning inventory with a handheld device"><div class="photo-page-hero-content"><span class="eyebrow">Employer tool</span><h1>Roll out training without handing out passwords.</h1><p>Paste your roster and every person receives their own invitation. They set their own password on first use &mdash; nothing is shared, nothing circulates, and every completion carries exactly one name.</p><div class="hero-actions"><a class="button" href="{{ site.appUrl }}/signup">Create a workspace</a><a class="text-link" href="/employers/">See the employer workflow</a></div></div></div></section>
+
+<section class="proof"><div class="shell proof-grid">
+<p><strong>One link</strong>Per person, usable once</p>
+<p><strong>14 days</strong>Before an invitation lapses</p>
+<p><strong>Zero</strong>Shared credentials in circulation</p>
+<p><strong>15 minutes</strong>To invite a full roster</p>
+</div></section>
+
+<section class="section"><div class="shell story-grid has-media"><div class="story-copy"><span class="eyebrow">Where rollouts actually fail</span><h2>The training is rarely the problem. Signing in is.</h2><p>Ask anyone who has run a compliance rollout across a distributed workforce and the story repeats. The course was fine. What consumed the month was one shared login half the team could not remember, a spreadsheet of temporary passwords sent by text message, and a supervisor who became an unpaid helpdesk for three weeks.</p><p>There is a compliance cost underneath the inconvenience. A shared account destroys the thing you were building. If four people completed a course behind one login, you cannot produce a record naming who was trained &mdash; and a training record that cannot name its attendee is not a training record at all.</p><p>Invitations solve the administrative problem and the evidentiary one in the same move. One address, one link, one person, one record.</p></div><figure class="story-media"><img src="https://images.pexels.com/photos/5673502/pexels-photo-5673502.jpeg" alt="A clipboard being handed across a desk to a colleague" loading="lazy"></figure></div></section>
+
+<section class="section section-muted"><div class="shell"><div class="section-heading"><span class="eyebrow">How an invitation behaves</span><h2>Issued once, opened once, then spent.</h2><p>An invitation is a one-time credential, not a password with a friendlier name. Once it has been used it cannot be used again &mdash; not by the person who received it, and not by anyone the message was forwarded to.</p></div><div class="workflow-grid">
+<article><span>On your side</span><h3>You send it</h3><p>Add one person or paste a whole roster. Each entry consumes a seat and generates its own link, addressed to that individual and nobody else.</p></article>
+<article><span>On their side</span><h3>They set a password</h3><p>The link opens straight into account setup. They choose their own password, and only then does the account become usable.</p></article>
+<article><span>Afterwards</span><h3>It stops working</h3><p>The token is spent on first use, and lapses unopened after fourteen days. A forwarded invitation is worthless to whoever receives it.</p></article>
 </div></div></section>
-<section class="section section-muted"><div class="shell"><div class="section-heading"><h2>Planned next</h2><p>Passwordless sign-in for return visits, and SMS delivery alongside email, are on the roadmap. Talk to us if that matters for your workforce.</p></div></div></section>
+
+<section class="section"><div class="shell compliance-intro-grid"><div class="compliance-intro"><span class="eyebrow">Why this is safe to email</span><h2>Four properties that make a link better than a password.</h2><p>Emailing a credential sounds worse than setting one. It is materially better, provided the credential has these four properties.</p></div><div class="feature-columns is-four">
+<article><h3>Single use</h3><p>The token is consumed the moment an account is created against it. Replaying the same link afterwards achieves nothing, so a forwarded or leaked message carries no value.</p></article>
+<article><h3>Hashed at rest</h3><p>We store a hash of the token, not the token itself. Someone holding a copy of the database cannot reconstruct a working invitation from it.</p></article>
+<article><h3>Time-boxed</h3><p>Unused invitations lapse after fourteen days. An old message found in an inbox two months later opens nothing at all.</p></article>
+<article><h3>Bound to one person</h3><p>Each token is issued against a single address and job title. Whoever completes that training is the person the record will name.</p></article>
+</div></div></section>
+
+<section class="section section-muted"><div class="shell records-layout"><div><span class="eyebrow">Running the roster</span><h2>The day-to-day, once the first batch is out.</h2></div><div>
+<p><strong>Paste, do not type.</strong> Bring names, addresses, and job titles across from wherever you already keep the roster. Everyone is invited in a single pass, and an address already on your roster is skipped rather than duplicated.</p>
+<p><strong>Job titles are not optional.</strong> California expects the attendee&rsquo;s name <em>and</em> job title on a training record, so the field is collected at invitation rather than chased afterwards. It is also what lets your dashboard report completion by role instead of as a flat list of names.</p>
+<p><strong>Resending replaces, it does not accumulate.</strong> If somebody loses their invitation, issue a new one. The previous token stops working immediately, so there is never more than one live link per person.</p>
+<p><strong>Leavers release their seat.</strong> Remove someone and the seat returns to your pool for reassignment. Their completed records stay where they are &mdash; those are your compliance evidence, not theirs to take with them.</p>
+<a class="text-link" href="/employer-tools/live-audit-dashboard/">See what the dashboard shows</a></div></div></section>
+
+<section class="section"><div class="shell compliance-intro-grid"><div class="compliance-intro"><span class="eyebrow">Built for people away from a desk</span><h2>Most of your workforce will open this on a phone.</h2><p>Drivers, care staff, retail, warehouse, security. If an invitation only works comfortably on a laptop, a large part of your roster will never complete it.</p></div><div class="feature-columns is-four">
+<article><h3>Nothing to install</h3><p>The link opens in whatever browser is already on the device. No app, no store listing, and no IT deployment to arrange first.</p></article>
+<article><h3>Any email address</h3><p>Company addresses are not required. Plenty of frontline workforces do not have one, and refusing personal addresses is how a rollout quietly excludes half a team.</p></article>
+<article><h3>Progress is saved</h3><p>Training can be done across two or three breaks in a week. Nobody has to find an unbroken hour to get through it.</p></article>
+<article><h3>Visible when it stalls</h3><p>Anyone who has not yet set up appears on your dashboard, so a rollout that is not landing shows up in days rather than at the deadline.</p></article>
+</div></div></section>
+
+<section class="section section-muted"><div class="shell"><div class="section-heading"><span class="eyebrow">Straight answers</span><h2>Before you send the first batch.</h2><p>The questions employers ask while they are still working out how to run a rollout.</p></div><div class="faq-list">
+<details open><summary>What if an employee never opens the invitation?</summary><p>They show on your dashboard as not started, and the invitation lapses after fourteen days. Send a fresh one from the same screen &mdash; there is no penalty and no additional seat consumed.</p></details>
+<details><summary>Can two people share one account?</summary><p>They could share a password after setup, but it defeats the purpose: the record would name one person for training two people took, which is exactly the failure an inspection exposes. Invite each person individually.</p></details>
+<details><summary>Do we need company email addresses?</summary><p>No. Any address the person actually reads is fine, including a personal one.</p></details>
+<details><summary>What if we send to the wrong address?</summary><p>Remove the invitation before it is accepted and the seat returns to your pool. If it has already been accepted, remove the account &mdash; the seat is released, and no training record was created.</p></details>
+<details><summary>Is SMS delivery available?</summary><p>Not yet. Email only today, with SMS alongside it on the roadmap. If that matters for your workforce, tell us, because that is how we decide what gets built next.</p></details>
+</div></div></section>
+
+<section class="cta-band"><div class="shell cta-layout"><div class="cta-copy"><span class="eyebrow">Start your rollout</span><h2>Roster in, invitations out.</h2><p>Create a workspace, publish your written plan, and put the first batch of invitations out this afternoon.</p><a class="button" href="{{ site.appUrl }}/signup">Create a workspace</a></div><figure class="cta-media"><img src="https://images.pexels.com/photos/12912010/pexels-photo-12912010.jpeg" alt="An employee opening a message on a smartphone" loading="lazy"></figure></div></section>

@@ -1356,3 +1356,9 @@ input, select, textarea { border-radius: 2px; border-color: #b8c0c4; }
   .proof-grid > * { border-right: 0; border-bottom: 1px solid var(--line); }
   .proof-grid > *:last-child { border-bottom: 0; }
 }
+
+/* Records band: the heading column was bottom-aligned, which reads as
+   deliberate only while both columns are a similar height. With four
+   paragraphs beside it the heading dropped most of a screen. */
+.records-layout { align-items: start; }
+.records-layout h2 { max-width: 15ch; }
