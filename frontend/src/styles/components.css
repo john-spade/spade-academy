@@ -485,3 +485,15 @@
 .modal-panel .panel-head h2 { margin-top: 4px; }
 .modal-panel .page-sub { margin: 0; font-size: 14px; }
 .modal-actions { justify-content: flex-end; }
+
+/* Status pills under a console title. */
+.console-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+
+/* Metric cards carry the same tone signalling as stat tiles, so a number that
+   needs attention reads at a glance rather than only in its caption. */
+.metric-card.tone-good { border-color: var(--good); }
+.metric-card.tone-good .metric-value { color: var(--good); }
+.metric-card.tone-warn { border-color: var(--warn); }
+.metric-card.tone-warn .metric-value { color: var(--warn); }
+.metric-card.tone-bad { border-color: var(--bad); }
+.metric-card.tone-bad .metric-value { color: var(--bad); }

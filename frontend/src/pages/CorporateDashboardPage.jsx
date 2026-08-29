@@ -8,6 +8,7 @@ import api from '../services/api';
 import { errorMessage } from '../lib/api-client';
 import { LoadingScreen } from '../components/Common/LoadingScreen';
 import { useNotification } from '../context/NotificationContext';
+import '../styles/adminConsole.css';
 import '../styles/dashboard.css';
 import '../styles/corporate.css';
 
@@ -138,17 +139,24 @@ export function CorporateDashboardPage() {
     const { organization, summary, writtenPlan, byJobTitle, needsAttention } = data;
 
     return (
-        <div className="dashboard corporate-dashboard">
-            <header className="dashboard-head">
+        <div className="admin-console corporate-dashboard">
+            <header className="console-head">
                 <div>
                     <p className="eyebrow">Workforce compliance</p>
                     <h1>{organization.name}</h1>
-                    <p className="sub">
+                    <p className="page-sub">
                         {organization.seatsPurchased > 0
                             ? `${organization.seatsUsed} of ${organization.seatsPurchased} seats assigned`
-                            : `${organization.seatsUsed} people on your roster`}
-                        {organization.status !== 'ACTIVE' && ` · Account status: ${organization.status.toLowerCase()}`}
+                            : 'No seats activated yet'}
                     </p>
+                    <div className="console-tags">
+                        <span className={`pill ${organization.status === 'ACTIVE' ? 'pill-good' : 'pill-warn'}`}>
+                            {organization.status === 'ACTIVE' ? 'Active' : 'Awaiting activation'}
+                        </span>
+                        {organization.seatsPurchased === 0 && (
+                            <span className="pill pill-warn">Inviting is paused until seats are added</span>
+                        )}
+                    </div>
                 </div>
                 <div className="head-actions">
                     <button type="button" className="button ghost" onClick={handleExport} disabled={exporting}>
@@ -174,19 +182,37 @@ export function CorporateDashboardPage() {
                 </div>
             )}
 
-            <div className="stat-row">
-                <div className="stat-tile"><Users size={18} aria-hidden="true" />
-                    <span className="stat-value">{summary.people}</span><span className="stat-label">People</span></div>
-                <div className="stat-tile tone-good"><ShieldCheck size={18} aria-hidden="true" />
-                    <span className="stat-value">{summary.completionRate}%</span><span className="stat-label">Completion</span></div>
-                <div className={`stat-tile ${summary.overdue > 0 ? 'tone-bad' : ''}`}><AlertTriangle size={18} aria-hidden="true" />
-                    <span className="stat-value">{summary.overdue}</span><span className="stat-label">Overdue</span></div>
-                <div className={`stat-tile ${summary.planOutstanding > 0 ? 'tone-warn' : ''}`}><FileText size={18} aria-hidden="true" />
-                    <span className="stat-value">{summary.planOutstanding}</span><span className="stat-label">Plan unsigned</span></div>
-                <div className={`stat-tile ${summary.openQuestions > 0 ? 'tone-warn' : ''}`}><MessageSquare size={18} aria-hidden="true" />
-                    <span className="stat-value">{summary.openQuestions}</span><span className="stat-label">Open questions</span></div>
-                <div className={`stat-tile ${summary.awaitingSetup > 0 ? 'tone-warn' : ''}`}><UserPlus size={18} aria-hidden="true" />
-                    <span className="stat-value">{summary.awaitingSetup}</span><span className="stat-label">Not signed up</span></div>
+            <div className="metric-row">
+                <article className="metric-card">
+                    <header><h2>People</h2><Users size={17} aria-hidden="true" /></header>
+                    <p className="metric-value">{summary.people}</p>
+                    <p className="metric-caption">On your roster</p>
+                </article>
+                <article className={`metric-card${summary.completionRate >= 90 ? ' tone-good' : ''}`}>
+                    <header><h2>Completion</h2><ShieldCheck size={17} aria-hidden="true" /></header>
+                    <p className="metric-value">{summary.completionRate}%</p>
+                    <p className="metric-caption">Verified against runtime</p>
+                </article>
+                <article className={`metric-card${summary.overdue > 0 ? ' tone-bad' : ''}`}>
+                    <header><h2>Overdue</h2><AlertTriangle size={17} aria-hidden="true" /></header>
+                    <p className="metric-value">{summary.overdue}</p>
+                    <p className="metric-caption">{summary.overdue > 0 ? 'Past a due date' : 'Nobody is late'}</p>
+                </article>
+                <article className={`metric-card${summary.planOutstanding > 0 ? ' tone-warn' : ''}`}>
+                    <header><h2>Plan unsigned</h2><FileText size={17} aria-hidden="true" /></header>
+                    <p className="metric-value">{summary.planOutstanding}</p>
+                    <p className="metric-caption">Blocks their training</p>
+                </article>
+                <article className={`metric-card${summary.openQuestions > 0 ? ' tone-warn' : ''}`}>
+                    <header><h2>Open questions</h2><MessageSquare size={17} aria-hidden="true" /></header>
+                    <p className="metric-value">{summary.openQuestions}</p>
+                    <p className="metric-caption">Awaiting your contact</p>
+                </article>
+                <article className={`metric-card${summary.awaitingSetup > 0 ? ' tone-warn' : ''}`}>
+                    <header><h2>Not signed up</h2><UserPlus size={17} aria-hidden="true" /></header>
+                    <p className="metric-value">{summary.awaitingSetup}</p>
+                    <p className="metric-caption">Invited, never opened</p>
+                </article>
             </div>
 
             <div className="two-column">
