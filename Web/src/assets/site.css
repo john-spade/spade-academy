@@ -1469,3 +1469,9 @@ input, select, textarea { border-radius: 2px; border-color: #b8c0c4; }
 /* Archive intro copy sat right-aligned, which makes a 57ch paragraph ragged
    on the edge the eye returns to. Keep it in the right column, set it left. */
 .collection-heading p { text-align: left; }
+
+/* Sign in is the only action left in the bar, so its dropdown hangs from the
+   right edge rather than centring under a summary at the end of the row. */
+.nav-signin-menu > summary { font-weight: 700; }
+.nav-signin-menu .nav-dropdown-panel { left: auto; right: 0; transform: none; width: 290px; }
+.nav-signin-menu .nav-dropdown-panel::before { left: auto; right: 26px; transform: rotate(45deg); }

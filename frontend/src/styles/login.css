@@ -300,3 +300,13 @@
 }
 
 .auth-legal a:hover { color: #8c681f; }
+
+/* Names which door the person came through, above the sign-in heading. */
+.auth-eyebrow {
+    margin: 0 0 0.35rem;
+    color: #8c681f;
+    font-size: 0.7rem;
+    font-weight: 800;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+}

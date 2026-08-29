@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+import { useNavigate, Link, useSearchParams } from 'react-router-dom';
 import { ArrowRight, AlertCircle, Eye, EyeOff, Info } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { errorMessage } from '../lib/api-client';
@@ -35,7 +35,8 @@ export function SignupPage() {
     const navigate = useNavigate();
     const { login } = useAuth();
 
-    const [mode, setMode] = useState('personal');
+    const [params] = useSearchParams();
+    const [mode, setMode] = useState(params.get('mode') === 'corporate' ? 'corporate' : 'personal');
     const [personal, setPersonal] = useState(emptyPersonal);
     const [corporate, setCorporate] = useState(emptyCorporate);
     const [showPassword, setShowPassword] = useState(false);

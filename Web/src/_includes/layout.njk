@@ -37,8 +37,13 @@
                     <a href="/about/">About Us</a>
         </nav>
         <div class="nav-actions">
-          <a class="nav-signin" href="{{ site.appUrl }}/login">Sign in</a>
-          <a class="button button-small" href="{{ site.appUrl }}/signup">Create account</a>
+          <details class="nav-dropdown nav-signin-menu">
+            <summary>Sign in</summary>
+            <div class="nav-dropdown-panel">
+              <a href="{{ site.appUrl }}/login?account=personal"><strong>Personal</strong><span>Training you took on your own account</span></a>
+              <a href="{{ site.appUrl }}/login?account=corporate"><strong>Corporate</strong><span>Your organization&rsquo;s workforce and records</span></a>
+            </div>
+          </details>
         </div>
         <details class="mobile-menu">
           <summary aria-label="Open site menu"><span></span><span></span><span></span></summary>
@@ -53,8 +58,9 @@
             <a href="/employer-tools/five-year-record-vault/">Five-Year Record Vault</a>
             <a href="/resources/">Resources</a>
                         <a href="/about/">About Us</a>
-            <a href="{{ site.appUrl }}/login">Sign in</a>
-            <a class="button" href="{{ site.appUrl }}/signup">Create account</a>
+            <span class="mobile-menu-label">Sign in</span>
+            <a href="{{ site.appUrl }}/login?account=personal">Personal</a>
+            <a href="{{ site.appUrl }}/login?account=corporate">Corporate</a>
           </nav>
         </details>
       </div>

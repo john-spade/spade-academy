@@ -17,6 +17,11 @@ export const LoginPage = () => {
     const navigate = useNavigate();
     const { login } = useAuth();
 
+    // Which entry point they came through. This never changes how the
+    // credentials are checked — the account itself decides what it is — it
+    // only confirms they are on the right door and adjusts the wording.
+    const account = params.get('account') === 'corporate' ? 'corporate' : null;
+
     const handleSubmit = async (event) => {
         event.preventDefault();
         setError('');
@@ -53,16 +58,33 @@ export const LoginPage = () => {
                         </a>
                     </div>
                     <div className="auth-visual-caption">
-                        <h2>Training that holds up<br />when someone asks.</h2>
-                        <p>California compliance training for every employee.</p>
+                        {account === 'corporate' ? (
+                            <>
+                                <h2>Know who is trained,<br />and prove it.</h2>
+                                <p>Your workforce, your written plan, your records.</p>
+                            </>
+                        ) : (
+                            <>
+                                <h2>Training that holds up<br />when someone asks.</h2>
+                                <p>California compliance training for every employee.</p>
+                            </>
+                        )}
                     </div>
                 </aside>
 
                 <main className="auth-form-pane">
                     <div className="auth-form-inner">
+                        <p className="eyebrow auth-eyebrow">
+                            {account === 'corporate' ? 'Corporate account' : 'Personal account'}
+                        </p>
                         <h1>Sign in</h1>
                         <p className="auth-lede">
-                            New to Verge? <Link to="/signup">Create an account</Link>
+                            {account === 'corporate'
+                                ? <>Not a workforce account? <Link to="/login?account=personal">Sign in personally</Link></>
+                                : <>Managing a workforce? <Link to="/login?account=corporate">Sign in as an organization</Link></>}
+                        </p>
+                        <p className="auth-lede">
+                            New to Verge? <Link to={`/signup${account === 'corporate' ? '?mode=corporate' : ''}`}>Create an account</Link>
                         </p>
 
                         {params.get('expired') && !error && (
@@ -81,14 +103,16 @@ export const LoginPage = () => {
 
                         <form onSubmit={handleSubmit} className="auth-form" noValidate>
                             <div className="auth-field">
-                                <label htmlFor="identifier">Work email or employee ID</label>
+                                <label htmlFor="identifier">
+                                    {account === 'corporate' ? 'Work email or employee ID' : 'Email address'}
+                                </label>
                                 <input
                                     id="identifier"
                                     type="text"
                                     autoComplete="username"
                                     value={formData.identifier}
                                     onChange={(e) => setFormData({ ...formData, identifier: e.target.value })}
-                                    placeholder="you@company.com"
+                                    placeholder={account === 'corporate' ? 'you@company.com' : 'you@example.com'}
                                     required
                                 />
                             </div>
