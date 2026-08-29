@@ -1,10 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { BookOpen, RefreshCw, AlertTriangle } from 'lucide-react';
+import { BookOpen, RefreshCw, AlertTriangle, Lock } from 'lucide-react';
 import api from '../services/api';
 import { errorMessage } from '../lib/api-client';
 import { useNotification } from '../context/NotificationContext';
 import { LoadingScreen } from '../components/Common/LoadingScreen';
+import { MARKETING_CONTACT } from '../lib/marketing';
 import '../styles/dashboard.css';
 
 /** Self-service enrollment for anyone whose employer has not assigned a course. */
@@ -13,6 +14,7 @@ export function CatalogPage() {
     const { notify } = useNotification();
     const [courses, setCourses] = useState(null);
     const [enrolledIds, setEnrolledIds] = useState(new Set());
+    const [unlock, setUnlock] = useState(null);
     const [error, setError] = useState(null);
     const [busy, setBusy] = useState(null);
 
@@ -65,8 +67,18 @@ export function CatalogPage() {
                 <div className="course-grid">
                     {courses.map((course) => {
                         const enrolled = enrolledIds.has(course.id);
+                        // The server decides this for the current training cycle.
+                        // Corporate learners are never locked: their access comes
+                        // from the seat their employer bought.
+                        const locked = course.locked && !enrolled;
+                        const price = ((course.priceUsdCents ?? 0) / 100).toFixed(2);
                         return (
-                            <article key={course.id} className="course-card">
+                            <article key={course.id} className={`course-card${locked ? ' is-locked' : ''}`}>
+                                {locked && (
+                                    <p className="course-lock">
+                                        <Lock size={13} aria-hidden="true" /> ${price} to unlock
+                                    </p>
+                                )}
                                 <h2>{course.title}</h2>
                                 <p>{course.description}</p>
                                 <p className="course-meta">
@@ -79,6 +91,10 @@ export function CatalogPage() {
                                         onClick={() => navigate(`/training/${course.id}`)}>
                                         Continue
                                     </button>
+                                ) : locked ? (
+                                    <button type="button" className="button" onClick={() => setUnlock(course)}>
+                                        Unlock for ${price}
+                                    </button>
                                 ) : (
                                     <button type="button" className="button"
                                         onClick={() => handleEnroll(course)} disabled={busy === course.id}>
@@ -88,6 +104,35 @@ export function CatalogPage() {
                             </article>
                         );
                     })}
+                </div>
+            )}
+
+            {unlock && (
+                <div className="unlock-overlay" role="dialog" aria-modal="true" aria-label="Unlock course">
+                    <div className="unlock-panel">
+                        <Lock size={26} aria-hidden="true" />
+                        <h2>Unlock {unlock.title}</h2>
+                        <p className="unlock-price">
+                            ${((unlock.priceUsdCents ?? 0) / 100).toFixed(2)}
+                            <span>per annual training cycle</span>
+                        </p>
+                        <p>
+                            Checkout is not open yet. Contact us and we will unlock this course on
+                            your account; it then stays available for the rest of the cycle.
+                        </p>
+                        <p className="unlock-note">
+                            If your employer assigns this training, you do not pay for it. Ask them
+                            to invite you instead.
+                        </p>
+                        <div className="unlock-actions">
+                            <a className="button" href={MARKETING_CONTACT} target="_blank" rel="noreferrer">
+                                Contact Verge
+                            </a>
+                            <button type="button" className="button ghost" onClick={() => setUnlock(null)}>
+                                Close
+                            </button>
+                        </div>
+                    </div>
                 </div>
             )}
         </div>

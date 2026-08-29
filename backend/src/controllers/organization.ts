@@ -205,9 +205,13 @@ export const inviteEmployee = async (req: AuthRequest, res: Response) => {
         if (!org) return res.status(404).json({ message: 'Organization not found' });
 
         const used = await seatsInUse(orgId);
-        if (org.seatsPurchased > 0 && used >= org.seatsPurchased) {
+        // Zero purchased seats previously read as 'no limit' rather than
+        // 'no seats', so an unpaid organization could invite without bound.
+        if (used >= org.seatsPurchased) {
             return res.status(409).json({
-                message: `All ${org.seatsPurchased} of your seats are assigned. Add seats before inviting more people.`,
+                message: org.seatsPurchased === 0
+                    ? 'Your workspace has no seats yet. Talk to us to activate it before inviting your team.'
+                    : `All ${org.seatsPurchased} of your seats are assigned. Add seats before inviting more people.`,
                 code: 'SEAT_LIMIT_REACHED',
                 seatsPurchased: org.seatsPurchased,
                 seatsUsed: used,
@@ -376,7 +380,7 @@ export const uploadRoster = async (req: AuthRequest, res: Response) => {
         if (!org) return res.status(404).json({ message: 'Organization not found' });
 
         const used = await seatsInUse(orgId);
-        const available = org.seatsPurchased > 0 ? org.seatsPurchased - used : Number.POSITIVE_INFINITY;
+        const available = Math.max(0, org.seatsPurchased - used);
 
         // One query, not one per row: the old version loaded every user on the
         // platform to build its duplicate set.

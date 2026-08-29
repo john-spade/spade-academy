@@ -4,6 +4,7 @@ import { eq, and } from 'drizzle-orm';
 import type { Response } from 'express';
 import type { AuthRequest } from '../middleware/auth.js';
 import { courseCompletionState, currentCycleKey } from './progress.js';
+import { hasEntitlement } from '../services/access.js';
 
 /**
  * POST /api/enrollments
@@ -27,12 +28,29 @@ export const enrollInCourse = async (req: AuthRequest, res: Response) => {
             return res.json({ message: 'You are already enrolled.', enrollment: existing });
         }
 
+        const cycleKey = currentCycleKey(course.requiresAnnualRetraining);
+
+        // Personal accounts pay per course, per cycle. Corporate members are
+        // assigned by their employer against a purchased seat and never reach
+        // a paywall — under SB 553 the training is the employer's obligation.
+        if (!actor.organizationId && course.priceUsdCents > 0) {
+            const entitled = await hasEntitlement(actor.id, courseId, cycleKey);
+            if (!entitled) {
+                return res.status(402).json({
+                    message: 'This course needs to be unlocked before you can start it.',
+                    reason: 'PAYMENT_REQUIRED',
+                    courseId,
+                    priceUsdCents: course.priceUsdCents,
+                });
+            }
+        }
+
         const [enrollment] = await db.insert(enrollments).values({
             userId: actor.id,
             courseId,
             source: actor.organizationId ? 'CORPORATE' : 'PERSONAL',
             status: 'ACTIVE',
-            cycleKey: currentCycleKey(course.requiresAnnualRetraining),
+            cycleKey,
         }).returning();
 
         return res.status(201).json({ message: `You are enrolled in ${course.title}.`, enrollment });

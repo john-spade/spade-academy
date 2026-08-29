@@ -4,6 +4,8 @@ import { eq, count, sql } from 'drizzle-orm';
 import type { Response } from 'express';
 import type { AuthRequest } from '../middleware/auth.js';
 import { deleteFileFromUrl } from '../utils/file.js';
+import { currentCycleKey } from './progress.js';
+import { entitledCourseKeys, entitlementKey } from '../services/access.js';
 
 export const getCourses = async (req: AuthRequest, res: Response) => {
     try {
@@ -23,6 +25,7 @@ export const getCourses = async (req: AuthRequest, res: Response) => {
                 c.company_contact_name as "companyContactName",
                 c.company_contact_title as "companyContactTitle",
                 c.company_contact_method as "companyContactMethod",
+                c.price_usd_cents as "priceUsdCents",
                 c.is_published as "isPublished", 
                 c.order, 
                 c.created_at as "createdAt",
@@ -39,12 +42,31 @@ export const getCourses = async (req: AuthRequest, res: Response) => {
             ORDER BY c.order ASC
         `);
 
-        res.json(coursesWithCounts.rows.map((row: any) => ({
-            ...row,
-            moduleCount: Number(row.moduleCount),
-            lessonCount: Number(row.lessonCount),
-            isPublished: Boolean(row.isPublished)
-        })));
+        // A corporate member's access comes from their employer's seat, so
+        // nothing is ever locked for them here. Personal accounts see a lock
+        // until the course is unlocked for the current cycle.
+        const isCorporate = Boolean(req.user?.organizationId);
+        const isStaff = req.user?.role === 'ADMIN';
+        const entitled = isCorporate || isStaff || !req.user?.id
+            ? new Set<string>()
+            : await entitledCourseKeys(req.user.id);
+
+        res.json(coursesWithCounts.rows.map((row: any) => {
+            const priceUsdCents = Number(row.priceUsdCents ?? 0);
+            // Same cycle the enrolment gate will compute, so the badge and the
+            // gate can never disagree.
+            const cycleKey = currentCycleKey(Boolean(row.requiresAnnualRetraining));
+            const locked = !isCorporate && !isStaff && priceUsdCents > 0
+                && !entitled.has(entitlementKey(row.id, cycleKey));
+            return {
+                ...row,
+                priceUsdCents,
+                moduleCount: Number(row.moduleCount),
+                lessonCount: Number(row.lessonCount),
+                isPublished: Boolean(row.isPublished),
+                locked,
+            };
+        }));
     } catch (error) {
         console.error('Fetch courses error:', error);
         res.status(500).json({ message: 'Internal server error' });

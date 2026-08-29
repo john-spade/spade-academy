@@ -221,7 +221,9 @@ export function SignupPage() {
                 {/* Decorative: the form is the content. */}
                 <aside className="auth-visual" aria-hidden="true">
                     <img
-                        src="https://images.pexels.com/photos/7793990/pexels-photo-7793990.jpeg?auto=compress&cs=tinysrgb&w=1200"
+                        src={mode === 'corporate'
+                            ? 'https://images.pexels.com/photos/5715849/pexels-photo-5715849.jpeg?auto=compress&cs=tinysrgb&w=1200'
+                            : 'https://images.pexels.com/photos/7793990/pexels-photo-7793990.jpeg?auto=compress&cs=tinysrgb&w=1200'}
                         alt=""
                         loading="eager"
                     />
@@ -232,8 +234,17 @@ export function SignupPage() {
                         </a>
                     </div>
                     <div className="auth-visual-caption">
-                        <h2>Compliance your team<br />can actually finish.</h2>
-                        <p>California training for individuals and workforces.</p>
+                        {mode === 'corporate' ? (
+                            <>
+                                <h2>Know who is trained,<br />and prove it.</h2>
+                                <p>Assign training, collect sign-off, export the records.</p>
+                            </>
+                        ) : (
+                            <>
+                                <h2>Compliance your team<br />can actually finish.</h2>
+                                <p>California training for individuals and workforces.</p>
+                            </>
+                        )}
                     </div>
                 </aside>
             </div>

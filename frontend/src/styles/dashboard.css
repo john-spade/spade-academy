@@ -9,3 +9,54 @@
 .corporate-dashboard .two-column { margin-top: 0; }
 
 
+
+
+/* Locked courses. The card stays fully readable: the lock is about access,
+   not about hiding what the course covers. */
+.course-card.is-locked { border-style: dashed; }
+
+.course-lock {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    margin: 0 0 0.6rem;
+    padding: 0.25rem 0.55rem;
+    border-radius: 999px;
+    background: #fdf4e3;
+    color: #8c681f;
+    font-size: 0.74rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+}
+
+.unlock-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 60;
+    display: grid;
+    place-items: center;
+    padding: 1.5rem;
+    background: rgb(9 16 24 / 62%);
+}
+
+.unlock-panel {
+    width: min(430px, 100%);
+    padding: 2rem;
+    border-radius: 14px;
+    background: #fff;
+    text-align: center;
+}
+
+.unlock-panel svg { color: #8c681f; }
+.unlock-panel h2 { margin: 0.7rem 0 0.4rem; font-size: 1.3rem; }
+.unlock-panel p { margin: 0 0 0.9rem; font-size: 0.9rem; line-height: 1.6; color: #56616a; }
+.unlock-price { font-size: 2rem; font-weight: 700; color: #0d1520; }
+.unlock-price span { display: block; font-size: 0.78rem; font-weight: 500; color: #56616a; }
+.unlock-note {
+    padding: 0.7rem 0.85rem;
+    border-left: 3px solid #d0a868;
+    background: #fdf8ee;
+    text-align: left;
+}
+.unlock-actions { display: flex; gap: 0.6rem; justify-content: center; margin-top: 1.2rem; }

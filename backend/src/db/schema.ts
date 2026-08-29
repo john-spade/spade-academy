@@ -15,6 +15,9 @@ export const memberRoleEnum = pgEnum('member_role', ['OWNER', 'ADMIN', 'MANAGER'
 export const orgStatusEnum = pgEnum('org_status', ['REQUESTED', 'ACTIVE', 'SUSPENDED']);
 export const membershipStatusEnum = pgEnum('membership_status', ['INVITED', 'ACTIVE', 'REMOVED']);
 export const enrollmentSourceEnum = pgEnum('enrollment_source', ['PERSONAL', 'CORPORATE']);
+// How a personal learner came to have access. PURCHASE is a paid unlock;
+// GRANT is issued by the Verge team; COMP is a deliberate free pass.
+export const entitlementSourceEnum = pgEnum('entitlement_source', ['PURCHASE', 'GRANT', 'COMP']);
 export const enrollmentStatusEnum = pgEnum('enrollment_status', ['ACTIVE', 'COMPLETED', 'WITHDRAWN']);
 
 // California requires training in a language the employee understands.
@@ -145,6 +148,8 @@ export const courses = pgTable('courses', {
     companyContactMethod: text('company_contact_method'),
     // A course may require the employer's written plan to be signed off first.
     requiresPlanAcknowledgement: boolean('requires_plan_acknowledgement').default(false).notNull(),
+    // Personal price in cents. 0 means the course is free to self-enrol in.
+    priceUsdCents: integer('price_usd_cents').default(999).notNull(),
     isPublished: boolean('is_published').default(false).notNull(),
     order: integer('order').notNull(),
     createdAt: timestamp('created_at').defaultNow().notNull(),
@@ -385,6 +390,30 @@ export const enrollments = pgTable('enrollments', {
     completedAt: timestamp('completed_at'),
 }, (table) => ({
     unq: unique().on(table.userId, table.courseId),
+}));
+
+/**
+ * A personal learner's right to access one course for one training cycle.
+ *
+ * Corporate learners are never entitled this way: their employer's seat is
+ * their access, which is why an assigned employee never meets a paywall.
+ */
+export const entitlements = pgTable('entitlements', {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: uuid('user_id').references(() => users.id).notNull(),
+    courseId: uuid('course_id').references(() => courses.id).notNull(),
+    cycleKey: text('cycle_key').default('initial').notNull(),
+    source: entitlementSourceEnum('source').default('PURCHASE').notNull(),
+    amountUsdCents: integer('amount_usd_cents').default(0).notNull(),
+    // Payment provider reference. Null until a provider is wired up.
+    reference: text('reference'),
+    grantedBy: uuid('granted_by').references(() => users.id),
+    grantedAt: timestamp('granted_at').defaultNow().notNull(),
+    // Null means it does not lapse. Annual courses set this to the cycle end.
+    expiresAt: timestamp('expires_at'),
+    revokedAt: timestamp('revoked_at'),
+}, (table) => ({
+    unq: unique().on(table.userId, table.courseId, table.cycleKey),
 }));
 
 export const notifications = pgTable('notifications', {

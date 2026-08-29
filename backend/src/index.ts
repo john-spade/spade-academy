@@ -18,6 +18,7 @@ import quizRoutes from './routes/quiz.js';
 import progressRoutes from './routes/progress.js';
 import certificateRoutes from './routes/certificate.js';
 import complianceRoutes from './routes/compliance.js';
+import entitlementRoutes from './routes/entitlement.js';
 import enrollmentRoutes from './routes/enrollment.js';
 import organizationRoutes from './routes/organization.js';
 import planRoutes from './routes/plan.js';
@@ -88,6 +89,7 @@ app.use('/api/progress', progressRoutes);
 app.use('/api/certificates', certificateRoutes);
 app.use('/api/compliance', complianceRoutes);
 app.use('/api/enrollments', enrollmentRoutes);
+app.use('/api/entitlements', entitlementRoutes);
 app.use('/api/orgs', organizationRoutes);
 app.use('/api/plans', planRoutes);
 
