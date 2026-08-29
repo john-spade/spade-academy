@@ -47,7 +47,9 @@ export const LoginPage = () => {
                     from assistive tech and dropped entirely on small screens. */}
                 <aside className="auth-visual" aria-hidden="true">
                     <img
-                        src="https://images.pexels.com/photos/5946219/pexels-photo-5946219.jpeg?auto=compress&cs=tinysrgb&w=1200"
+                        src={account === 'corporate'
+                            ? 'https://images.pexels.com/photos/5946219/pexels-photo-5946219.jpeg?auto=compress&cs=tinysrgb&w=1200'
+                            : 'https://images.pexels.com/photos/8297137/pexels-photo-8297137.jpeg?auto=compress&cs=tinysrgb&w=1200'}
                         alt=""
                         loading="eager"
                     />
