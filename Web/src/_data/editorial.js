@@ -5,6 +5,8 @@ const news = [
     category: "California employment law",
     title: "California signals a $17.40 statewide minimum wage for 2027",
     summary: "The state announced that California's statewide minimum wage is set to rise on January 1, 2027. Employers should begin reviewing payroll, local wage ordinances, and employee communications now.",
+    image: "https://images.pexels.com/photos/4386324/pexels-photo-4386324.jpeg",
+    imageAlt: "Calculating figures beside banknotes and a notepad",
     sourceLabel: "California Department of Industrial Relations",
     sourceUrl: "https://www.dir.ca.gov/dirnews/link_page.html",
     body: [
@@ -19,6 +21,8 @@ const news = [
     category: "California workplace safety",
     title: "Heat illness protection remains a California workplace priority",
     summary: "Cal/OSHA again urged employers to protect workers during sustained high temperatures. Outdoor and indoor settings may both be covered by heat-illness requirements.",
+    image: "https://images.pexels.com/photos/11158906/pexels-photo-11158906.jpeg",
+    imageAlt: "Silhouette of a construction worker drinking water on site",
     sourceLabel: "California Department of Industrial Relations",
     sourceUrl: "https://www.dir.ca.gov/dirnews/link_page.html",
     body: [
@@ -33,6 +37,8 @@ const news = [
     category: "Workforce outlook",
     title: "July jobs report keeps workforce planning in focus",
     summary: "The U.S. Department of Labor reported 30,000 private-sector jobs added in July. Employers should use labor-market headlines as context, not as a substitute for their own workforce plan.",
+    image: "https://images.pexels.com/photos/8730276/pexels-photo-8730276.jpeg",
+    imageAlt: "Candidates waiting with documents ahead of interviews",
     sourceLabel: "U.S. Department of Labor",
     sourceUrl: "https://www.dol.gov/newsroom/releases/osec/osec20260807",
     body: [
@@ -47,6 +53,8 @@ const news = [
     category: "Federal wage and hour",
     title: "DOL issues guidance on remote work and travel time under the FLSA",
     summary: "New opinion letters address specific questions about travel between home and work locations and time tied to scheduling and client travel. The facts matter.",
+    image: "https://images.pexels.com/photos/543605/pexels-photo-543605.jpeg",
+    imageAlt: "Hands on the steering wheel of a van in city traffic",
     sourceLabel: "U.S. Department of Labor Wage and Hour Division",
     sourceUrl: "https://www.dol.gov/newsroom/releases/whd/whd20260722",
     body: [
@@ -61,6 +69,8 @@ const news = [
     category: "Safety training",
     title: "OSHA opens nearly $13 million in worker safety training grants",
     summary: "Federal funding availability highlights the national focus on accessible worker safety and health education.",
+    image: "https://images.pexels.com/photos/10349616/pexels-photo-10349616.jpeg",
+    imageAlt: "Workers in high-visibility vests reviewing plans on site",
     sourceLabel: "Occupational Safety and Health Administration",
     sourceUrl: "https://www.osha.gov/news/newsreleases/osha-national-news-release/20260701",
     body: [
@@ -75,6 +85,8 @@ const news = [
     category: "Equal employment",
     title: "Disability accommodation remains an active employment enforcement issue",
     summary: "A California healthcare settlement announced by the EEOC is a reminder that accommodation processes need attention, documentation, and trained decision-makers.",
+    image: "https://images.pexels.com/photos/4064029/pexels-photo-4064029.jpeg",
+    imageAlt: "An employee working at a desk in a wheelchair",
     sourceLabel: "U.S. Equal Employment Opportunity Commission",
     sourceUrl: "https://www.eeoc.gov/newsroom",
     body: [
@@ -89,6 +101,8 @@ const news = [
     category: "Harassment prevention",
     title: "EEOC settlement reinforces the value of harassment prevention training",
     summary: "A recently announced sexual-harassment settlement underscores the importance of reporting channels, manager escalation, and training that employees can use.",
+    image: "https://images.pexels.com/photos/36714211/pexels-photo-36714211.jpeg",
+    imageAlt: "Two colleagues in a serious meeting in an office",
     sourceLabel: "U.S. Equal Employment Opportunity Commission",
     sourceUrl: "https://www.eeoc.gov/newsroom",
     body: [
@@ -103,6 +117,8 @@ const news = [
     category: "Hiring practices",
     title: "EEOC: staffing agencies cannot follow discriminatory client requests",
     summary: "A July settlement involving a staffing agency is a direct reminder that client preferences do not excuse unlawful hiring practices.",
+    image: "https://images.pexels.com/photos/8439708/pexels-photo-8439708.jpeg",
+    imageAlt: "Reviewing an application form across a desk",
     sourceLabel: "U.S. Equal Employment Opportunity Commission",
     sourceUrl: "https://www.eeoc.gov/newsroom/worksmart-inc-pay-150000-eeoc-sex-discrimination-lawsuit",
     body: [
@@ -117,6 +133,8 @@ const news = [
     category: "Worker safety",
     title: "Summer hiring puts young-worker safety at the center",
     summary: "OSHA highlighted the importance of helping young and first-time workers understand hazards, safety rights, and how to speak up.",
+    image: "https://images.pexels.com/photos/33630755/pexels-photo-33630755.jpeg",
+    imageAlt: "A young worker in orange safety gear holding a hard hat",
     sourceLabel: "Occupational Safety and Health Administration",
     sourceUrl: "https://www.osha.gov/quicktakes/060826",
     body: [
@@ -133,6 +151,8 @@ const resources = [
     category: "Workplace violence prevention",
     title: "Turn SB 553 training into a dependable annual cycle",
     summary: "SB 553 training is not a launch task. It recurs on at least three separate triggers, and the programmes that fail an inspection are usually the ones that only ran once.",
+    image: "https://images.pexels.com/photos/7550893/pexels-photo-7550893.jpeg",
+    imageAlt: "Marking dates on a wall planner in an office",
     sourceLabel: "Cal/OSHA workplace violence prevention",
     sourceUrl: "https://www.dir.ca.gov/dosh/Workplace-Violence/General-Industry.html",
     body: [
@@ -163,6 +183,8 @@ const resources = [
     category: "Workplace violence prevention",
     title: "What belongs in a workplace violence prevention plan",
     summary: "Labor Code 6401.9 names the elements a plan must contain. The harder requirement is the word in front of written: the plan has to be effective for the operation it covers.",
+    image: "https://images.pexels.com/photos/8815849/pexels-photo-8815849.jpeg",
+    imageAlt: "Signing a document on a clipboard",
     sourceLabel: "Cal/OSHA workplace violence prevention",
     sourceUrl: "https://www.dir.ca.gov/dosh/Workplace-Violence/General-Industry.html",
     body: [
@@ -192,6 +214,8 @@ const resources = [
     category: "Training operations",
     title: "Build training records that help when a question comes up",
     summary: "A folder of PDF certificates carries roughly one and a half of the four fields Cal/OSHA names. Here is what a training record actually has to contain, and how long to keep it.",
+    image: "https://images.pexels.com/photos/8371710/pexels-photo-8371710.jpeg",
+    imageAlt: "Hands organising files in a records box",
     sourceLabel: "Cal/OSHA workplace violence prevention",
     sourceUrl: "https://www.dir.ca.gov/dosh/Workplace-Violence/General-Industry.html",
     body: [
@@ -219,6 +243,8 @@ const resources = [
     category: "Workplace violence prevention",
     title: "Make the reporting path clear before a workplace incident",
     summary: "The statute requires effective procedures for accepting and responding to reports, and for prohibiting retaliation. Both have to work on a Tuesday night, not only on paper.",
+    image: "https://images.pexels.com/photos/14709776/pexels-photo-14709776.jpeg",
+    imageAlt: "A uniformed worker calling in on a radio at an empty station",
     sourceLabel: "Cal/OSHA workplace violence prevention FAQ",
     sourceUrl: "https://www.dir.ca.gov/dosh/Workplace-Violence/FAQ.html",
     body: [
@@ -247,6 +273,8 @@ const resources = [
     category: "California workplace safety",
     title: "A practical heat-safety readiness check for California teams",
     summary: "California now regulates indoor heat as well as outdoor. Most employers know section 3395 and have never read section 3396, which can apply from 82 degrees.",
+    image: "https://images.pexels.com/photos/8961294/pexels-photo-8961294.jpeg",
+    imageAlt: "A construction worker pouring a drink from a flask during a break",
     sourceLabel: "Cal/OSHA heat illness prevention",
     sourceUrl: "https://www.dir.ca.gov/dosh/heatillnessinfo.html",
     body: [
@@ -274,6 +302,8 @@ const resources = [
     category: "California employment law",
     title: "What California’s annual workplace rights notice means for employers",
     summary: "The Workplace Know Your Rights Act adds a recurring annual notice to an already long list. Treat it as a scheduled task with a named owner, because that is how the others fail.",
+    image: "https://images.pexels.com/photos/6888760/pexels-photo-6888760.jpeg",
+    imageAlt: "A notice board covered with pinned papers",
     sourceLabel: "California Labor Commissioner’s Office",
     sourceUrl: "https://www.dir.ca.gov/dlse/",
     body: [
@@ -301,6 +331,8 @@ const resources = [
     category: "AI and work",
     title: "AI at work: start with literacy, not fear",
     summary: "The Department of Labor issued its AI Literacy Framework in February 2026. It is guidance to the public workforce system rather than an employer mandate — which is exactly why employers should read it.",
+    image: "https://images.pexels.com/photos/16094038/pexels-photo-16094038.jpeg",
+    imageAlt: "Typing on a laptop running an AI assistant",
     sourceLabel: "U.S. Department of Labor, TEN 07-25",
     sourceUrl: "https://www.dol.gov/agencies/eta/advisories/ten-07-25",
     body: [
@@ -330,6 +362,8 @@ const resources = [
     category: "AI and work",
     title: "Can AI take over job opportunities? Ask a better workplace question",
     summary: "Whether AI takes jobs is unanswerable in the abstract. Which tasks are changing, what employers owe people through the change, and what California already requires are all answerable.",
+    image: "https://images.pexels.com/photos/34207359/pexels-photo-34207359.jpeg",
+    imageAlt: "An industrial robotic arm on a manufacturing line",
     sourceLabel: "U.S. Department of Labor, TEN 07-25",
     sourceUrl: "https://www.dol.gov/agencies/eta/advisories/ten-07-25",
     body: [
@@ -359,6 +393,8 @@ const resources = [
     category: "AI and employment",
     title: "AI-assisted hiring still needs accountable human review",
     summary: "California’s automated-decision regulations under FEHA took effect on 1 October 2025. Federal guidance has shifted; the underlying anti-discrimination statutes have not.",
+    image: "https://images.pexels.com/photos/5439138/pexels-photo-5439138.jpeg",
+    imageAlt: "An interview taking place across a desk in an office",
     sourceLabel: "California Civil Rights Department",
     sourceUrl: "https://calcivilrights.ca.gov/",
     body: [
