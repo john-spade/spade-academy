@@ -1362,3 +1362,21 @@ input, select, textarea { border-radius: 2px; border-color: #b8c0c4; }
    paragraphs beside it the heading dropped most of a screen. */
 .records-layout { align-items: start; }
 .records-layout h2 { max-width: 15ch; }
+
+/* Homepage FAQ. Heading holds the left column while the accordion runs down
+   the right, so the band matches the asymmetry of the sections around it
+   rather than adopting the centred interior-page treatment. */
+.brand-faq-grid {
+  display: grid;
+  grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr);
+  gap: clamp(38px, 7vw, 130px);
+  align-items: start;
+}
+.brand-faq-grid .brand-heading h2 { max-width: 15ch; margin-top: 16px; font-size: clamp(2rem, 3.4vw, 3.6rem); }
+.brand-faq-grid .brand-heading p { max-width: 34ch; margin: 22px 0 0; }
+.brand-faq-grid .brand-heading a { text-decoration: underline; text-decoration-color: var(--gold); text-underline-offset: 4px; }
+.brand-faq-grid .faq-list { max-width: none; margin: 0; }
+@media (max-width: 860px) {
+  .brand-faq-grid { grid-template-columns: minmax(0, 1fr); gap: 30px; }
+  .brand-faq-grid .brand-heading p { max-width: none; }
+}
