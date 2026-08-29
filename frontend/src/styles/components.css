@@ -455,3 +455,33 @@
     .verify-banner { flex-wrap: wrap; }
     .verify-banner p { flex-basis: 100%; }
 }
+
+/* Course cards: tag row and the locked treatment. */
+.course-card-tags { display: flex; flex-wrap: wrap; gap: 6px; }
+.course-card-tags:empty { display: none; }
+.course-card.is-locked { border-style: dashed; }
+
+/* Modal built from the same panel vocabulary as the console, so a dialog
+   reads as part of the product rather than as a bolted-on overlay. */
+.modal-scrim {
+    position: fixed;
+    inset: 0;
+    z-index: 60;
+    display: grid;
+    place-items: center;
+    padding: 24px;
+    background: rgb(9 16 24 / 58%);
+    overflow-y: auto;
+}
+
+.modal-panel {
+    width: min(470px, 100%);
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+
+.modal-panel .panel-head { margin-bottom: 0; align-items: flex-start; }
+.modal-panel .panel-head h2 { margin-top: 4px; }
+.modal-panel .page-sub { margin: 0; font-size: 14px; }
+.modal-actions { justify-content: flex-end; }

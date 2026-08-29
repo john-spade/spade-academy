@@ -4,7 +4,7 @@ import { eq, and } from 'drizzle-orm';
 import type { Response } from 'express';
 import type { AuthRequest } from '../middleware/auth.js';
 import { courseCompletionState, currentCycleKey } from './progress.js';
-import { hasEntitlement } from '../services/access.js';
+import { hasEntitlement, entitledCourseKeys, entitlementKey } from '../services/access.js';
 
 /**
  * POST /api/enrollments
@@ -102,7 +102,7 @@ export const myEnrollments = async (req: AuthRequest, res: Response) => {
  * GET /api/enrollments/courses/published
  * Public catalog for the signup "pick a training path" step.
  */
-export const publishedCourses = async (_req: AuthRequest, res: Response) => {
+export const publishedCourses = async (req: AuthRequest, res: Response) => {
     try {
         const rows = await db.select({
             id: courses.id,
@@ -112,12 +112,29 @@ export const publishedCourses = async (_req: AuthRequest, res: Response) => {
             planVersion: courses.planVersion,
             requiresAnnualRetraining: courses.requiresAnnualRetraining,
             renewalMonths: courses.renewalMonths,
+            priceUsdCents: courses.priceUsdCents,
             order: courses.order,
         }).from(courses)
             .where(eq(courses.isPublished, true))
             .orderBy(courses.order);
 
-        res.json({ courses: rows });
+        // This is the catalog the learner actually browses, so it has to carry
+        // the same lock the enrolment gate below will apply. Corporate members
+        // are never locked: their access is the seat their employer bought.
+        const actor = req.user;
+        const isCorporate = Boolean(actor?.organizationId);
+        const isStaff = actor?.role === 'ADMIN';
+        const entitled = !actor?.id || isCorporate || isStaff
+            ? new Set<string>()
+            : await entitledCourseKeys(actor.id);
+
+        res.json({
+            courses: rows.map((row) => ({
+                ...row,
+                locked: !isCorporate && !isStaff && row.priceUsdCents > 0
+                    && !entitled.has(entitlementKey(row.id, currentCycleKey(row.requiresAnnualRetraining))),
+            })),
+        });
     } catch (error) {
         console.error('Published courses error:', error);
         res.status(500).json({ message: 'Internal server error' });
