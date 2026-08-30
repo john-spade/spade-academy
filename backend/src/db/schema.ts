@@ -34,7 +34,13 @@ export const siteTypeEnum = pgEnum('site_type', [
 
 export const planDocumentKindEnum = pgEnum('plan_document_kind', ['WVPP', 'EMERGENCY_PROCEDURES', 'REPORTING_POLICY', 'OTHER']);
 export const inviteStatusEnum = pgEnum('invite_status', ['PENDING', 'ACCEPTED', 'REVOKED', 'EXPIRED']);
-export const questionStatusEnum = pgEnum('question_status', ['OPEN', 'ANSWERED', 'CLOSED']);
+export const questionStatusEnum = pgEnum('question_status', ['OPEN', 'IN_PROGRESS', 'ANSWERED', 'CLOSED']);
+
+// What the learner says their question is about. Optional — an employee should
+// never be blocked from asking because they could not classify it.
+export const questionCategoryEnum = pgEnum('question_category', [
+    'TRAINING_CONTENT', 'WVPP_PROCEDURES', 'REPORTING', 'EMERGENCY_RESPONSE', 'OTHER',
+]);
 
 export const users = pgTable('users', {
     id: uuid('id').primaryKey().defaultRandom(),
@@ -409,15 +415,48 @@ export const userLessonProgress = pgTable('user_lesson_progress', {
 // Company interaction is not a quiz result. It records a learner's opportunity
 // to ask a question and the response from the employer's knowledgeable person.
 // organizationId is denormalized so routing and tenant scoping never need a join.
+/**
+ * The person an employer designates to answer questions about its own WVPP.
+ *
+ * Labor Code 6401.9 requires the interactive opportunity to be with someone
+ * knowledgeable about *the employer's* plan, so this is the employer's
+ * appointment to make, never Verge's. A backup is supported because a single
+ * unavailable contact stalls every learner at the last gate.
+ */
+export const qaContacts = pgTable('qa_contacts', {
+    id: uuid('id').primaryKey().defaultRandom(),
+    organizationId: uuid('organization_id').references(() => organizations.id).notNull(),
+    // Set when the contact also holds an account here, so answers can be
+    // written in the product rather than only received by email.
+    userId: uuid('user_id').references(() => users.id),
+    fullName: text('full_name').notNull(),
+    jobTitle: text('job_title').notNull(),
+    email: text('email').notNull(),
+    phoneNumber: text('phone_number'),
+    department: text('department'),
+    // Exactly one primary per organization; any others are backups.
+    isPrimary: boolean('is_primary').default(true).notNull(),
+    isActive: boolean('is_active').default(true).notNull(),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+    updatedAt: timestamp('updated_at').defaultNow().notNull(),
+}, (table) => ({
+    orgIdx: index('qa_contacts_org_idx').on(table.organizationId),
+}));
+
 export const companyQuestions = pgTable('company_questions', {
     id: uuid('id').primaryKey().defaultRandom(),
     courseId: uuid('course_id').references(() => courses.id).notNull(),
     userId: uuid('user_id').references(() => users.id).notNull(),
     organizationId: uuid('organization_id').references(() => organizations.id),
     question: text('question').notNull(),
+    category: questionCategoryEnum('category'),
     status: questionStatusEnum('status').default('OPEN').notNull(),
     response: text('response'),
     respondedByUserId: uuid('responded_by_user_id').references(() => users.id),
+    // Which designated contact this was routed to, captured at ask time so the
+    // record still names them after the appointment changes.
+    routedToContactId: uuid('routed_to_contact_id'),
+    routedToName: text('routed_to_name'),
     askedAt: timestamp('asked_at').defaultNow().notNull(),
     respondedAt: timestamp('responded_at'),
 }, (table) => ({

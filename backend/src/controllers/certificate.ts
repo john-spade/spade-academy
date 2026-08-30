@@ -8,6 +8,7 @@ import { db } from '../db/index.js';
 import {
     certificates, users, courses, modules, lessons, quizzes, trainingRecords,
     planDocuments, planDocumentVersions, planAcknowledgements, organizationCourseConfig,
+    companyQuestions, interactionOffers, qaContacts,
 } from '../db/schema.js';
 import { eq, and, desc, inArray } from 'drizzle-orm';
 import type { Response } from 'express';
@@ -231,6 +232,61 @@ export const generateCertificateLogic = async (userId: string, courseId: string,
         set: { imageUrl, issuedAt: completedAt, expiresAt },
     }).returning();
 
+    /*
+     * Evidence that the interactive opportunity was actually provided.
+     *
+     * This is the (F) requirement, and it is the part an inspector is most
+     * likely to probe, so the record states plainly what happened: questions
+     * asked and answered, or an attestation of none with the contact who was
+     * shown as available at the time.
+     */
+    const askedQuestions = await db.select({
+        question: companyQuestions.question,
+        category: companyQuestions.category,
+        askedAt: companyQuestions.askedAt,
+        response: companyQuestions.response,
+        respondedAt: companyQuestions.respondedAt,
+        routedToName: companyQuestions.routedToName,
+    }).from(companyQuestions)
+        .where(and(eq(companyQuestions.userId, userId), eq(companyQuestions.courseId, courseId)));
+
+    const [attestation] = await db.select({
+        attestedNoQuestions: interactionOffers.attestedNoQuestions,
+        contactShown: interactionOffers.contactShown,
+        offeredAt: interactionOffers.offeredAt,
+    }).from(interactionOffers)
+        .where(and(
+            eq(interactionOffers.userId, userId),
+            eq(interactionOffers.courseId, courseId),
+            eq(interactionOffers.attestedNoQuestions, true),
+        )).limit(1);
+
+    const designated = user.organizationId
+        ? await db.select({
+            fullName: qaContacts.fullName,
+            jobTitle: qaContacts.jobTitle,
+            email: qaContacts.email,
+            phoneNumber: qaContacts.phoneNumber,
+        }).from(qaContacts)
+            .where(and(eq(qaContacts.organizationId, user.organizationId), eq(qaContacts.isActive, true)))
+        : [];
+
+    const interactiveQa = {
+        statement: 'Interactive Q&A opportunity provided.',
+        designatedContacts: designated,
+        questionsAsked: askedQuestions.map((q) => ({
+            question: q.question,
+            category: q.category,
+            askedAt: q.askedAt?.toISOString() ?? null,
+            answer: q.response,
+            answeredAt: q.respondedAt?.toISOString() ?? null,
+            answeredBy: q.routedToName,
+        })),
+        attestedNoQuestions: Boolean(attestation?.attestedNoQuestions),
+        attestationContactShown: attestation?.contactShown ?? null,
+        offeredAt: attestation?.offeredAt?.toISOString() ?? null,
+    };
+
     // Idempotent: re-running never appends a duplicate audit row.
     await db.insert(trainingRecords).values({
         userId,
@@ -261,6 +317,7 @@ export const generateCertificateLogic = async (userId: string, courseId: string,
                 evacuationRoutes: employerConfig.evacuationRoutes,
             } : null,
             planAcknowledgement,
+            interactiveQa,
             completedAt: completedAt.toISOString(),
             modules: contentModules,
         },

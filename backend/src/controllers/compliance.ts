@@ -2,13 +2,17 @@ import { db } from '../db/index.js';
 import {
     companyQuestions, courses, trainingRecords, users, organizations,
     organizationCourseConfig, interactionOffers, planAcknowledgements,
-    planDocumentVersions, planDocuments,
+    planDocumentVersions, planDocuments, notifications,
 } from '../db/schema.js';
 import { and, desc, eq, inArray, isNull } from 'drizzle-orm';
 import type { Response } from 'express';
 import { type AuthRequest, tenantScope } from '../middleware/auth.js';
-import { sendMail, questionRoutedEmail } from '../services/mailer.js';
+import { sendMail, questionRoutedEmail, questionAnsweredEmail } from '../services/mailer.js';
 import { recordAudit } from '../services/audit.js';
+import { resolveResponder } from './qaContact.js';
+
+/** Learner-selectable question categories. Optional by design. */
+const CATEGORIES = ['TRAINING_CONTENT', 'WVPP_PROCEDURES', 'REPORTING', 'EMERGENCY_RESPONSE', 'OTHER'];
 import { FRONTEND_URL } from '../config.js';
 
 /**
@@ -132,30 +136,42 @@ export const askCompanyQuestion = async (req: AuthRequest, res: Response) => {
     if (question.length > 4000) return res.status(400).json({ message: 'Keep your question under 4000 characters.' });
 
     try {
+        // Route to the employer's designated contact. Captured on the row so the
+        // record still names who was responsible after the appointment changes.
+        const designated = actor.organizationId ? await resolveResponder(actor.organizationId) : null;
+
         const [created] = await db.insert(companyQuestions).values({
             courseId,
             userId: actor.id,
             organizationId: actor.organizationId,
             question,
+            category: CATEGORIES.includes(req.body?.category) ? req.body.category : null,
+            routedToContactId: designated?.id ?? null,
+            routedToName: designated?.fullName ?? null,
         }).returning();
 
-        // Notify the employer's designated responder, not every platform admin.
         if (actor.organizationId) {
-            const contacts = await db.select({ email: users.email, fullName: users.fullName })
-                .from(users)
-                .where(and(
-                    eq(users.organizationId, actor.organizationId),
-                    inArray(users.memberRole, ['KNOWLEDGEABLE_CONTACT', 'OWNER']),
-                    eq(users.isActive, true),
-                ));
-
             const [course] = await db.select({ title: courses.title }).from(courses).where(eq(courses.id, courseId)).limit(1);
+            const courseTitle = course?.title ?? 'your assigned training';
 
-            await Promise.all(contacts.filter((c) => c.email).map((contact) => {
+            // The designated contact first. Owners are copied only when no
+            // contact has been designated, so a real appointment is not drowned
+            // out by everyone receiving everything.
+            const recipients = designated
+                ? [{ email: designated.email, fullName: designated.fullName }]
+                : (await db.select({ email: users.email, fullName: users.fullName })
+                    .from(users)
+                    .where(and(
+                        eq(users.organizationId, actor.organizationId),
+                        inArray(users.memberRole, ['KNOWLEDGEABLE_CONTACT', 'OWNER']),
+                        eq(users.isActive, true),
+                    )));
+
+            await Promise.all(recipients.filter((c) => c.email).map((contact) => {
                 const message = questionRoutedEmail({
                     contactName: contact.fullName,
                     learnerName: actor.fullName,
-                    courseTitle: course?.title ?? 'your assigned training',
+                    courseTitle,
                     question,
                     url: `${FRONTEND_URL}/employer/questions`,
                 });
@@ -195,6 +211,32 @@ export const answerCompanyQuestion = async (req: AuthRequest, res: Response) => 
         const [updated] = await db.update(companyQuestions).set({
             response, status: 'ANSWERED', respondedByUserId: actor.id, respondedAt: new Date(),
         }).where(eq(companyQuestions.id, questionId)).returning();
+
+        // Close the loop. Without this the learner has no way to know their
+        // question was answered, and the interactive opportunity is only
+        // half-delivered.
+        const [learner] = await db.select({ email: users.email, fullName: users.fullName })
+            .from(users).where(eq(users.id, question.userId)).limit(1);
+        const [course] = await db.select({ title: courses.title })
+            .from(courses).where(eq(courses.id, question.courseId)).limit(1);
+
+        await db.insert(notifications).values({
+            userId: question.userId,
+            title: 'Your question was answered',
+            message: `${actor.fullName} answered your question about ${course?.title ?? 'your training'}.`,
+        });
+
+        if (learner?.email) {
+            const message = questionAnsweredEmail({
+                learnerName: learner.fullName,
+                courseTitle: course?.title ?? 'your training',
+                question: question.question,
+                answer: response,
+                responderName: actor.fullName,
+                url: `${FRONTEND_URL}/training/${question.courseId}`,
+            });
+            await sendMail({ ...message, to: learner.email });
+        }
 
         await recordAudit(req, {
             action: 'question.answered',

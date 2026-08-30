@@ -87,6 +87,17 @@ export const passwordResetEmail = (params: { fullName: string; url: string; minu
     ),
 });
 
+export const questionAnsweredEmail = (params: { learnerName: string; courseTitle: string; question: string; answer: string; responderName: string; url: string }): MailMessage => ({
+    to: '',
+    subject: `Your question about ${params.courseTitle} has been answered`,
+    text: `Hi ${params.learnerName},\n\n${params.responderName} answered your question about "${params.courseTitle}".\n\nYou asked:\n"${params.question}"\n\nAnswer:\n${params.answer}\n\nSee it here:\n${params.url}`,
+    html: shell(
+        'Your question has been answered',
+        `<p>Hi ${params.learnerName},</p><p><strong>${params.responderName}</strong> answered your question about <strong>${params.courseTitle}</strong>.</p><p style="color:#6A7684">You asked:</p><blockquote style="border-left:3px solid #E1E6EB;margin:8px 0 14px;padding:2px 0 2px 14px">${params.question}</blockquote><p style="color:#6A7684">Answer:</p><blockquote style="border-left:3px solid #9A6E28;margin:8px 0 0;padding:2px 0 2px 14px">${params.answer}</blockquote>`,
+        { label: 'Open your training', url: params.url },
+    ),
+});
+
 export const reminderEmail = (params: { fullName: string; courseTitle: string; url: string; dueAt?: Date | null }): MailMessage => ({
     to: '',
     subject: `Reminder: ${params.courseTitle} is not finished`,

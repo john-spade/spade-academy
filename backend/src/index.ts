@@ -19,6 +19,7 @@ import progressRoutes from './routes/progress.js';
 import certificateRoutes from './routes/certificate.js';
 import complianceRoutes from './routes/compliance.js';
 import siteRoutes from './routes/site.js';
+import qaContactRoutes from './routes/qaContact.js';
 import entitlementRoutes from './routes/entitlement.js';
 import enrollmentRoutes from './routes/enrollment.js';
 import organizationRoutes from './routes/organization.js';
@@ -92,6 +93,7 @@ app.use('/api/compliance', complianceRoutes);
 app.use('/api/enrollments', enrollmentRoutes);
 app.use('/api/entitlements', entitlementRoutes);
 app.use('/api/sites', siteRoutes);
+app.use('/api/qa-contacts', qaContactRoutes);
 app.use('/api/orgs', organizationRoutes);
 app.use('/api/plans', planRoutes);
 
