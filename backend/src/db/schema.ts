@@ -25,6 +25,13 @@ export const localeEnum = pgEnum('locale', ['en', 'es', 'zh', 'tl', 'vi', 'ko'])
 
 // A plan document is the employer's own written material (the SB 553 Workplace
 // Violence Prevention Plan). Employees must review and sign off before training.
+// Where people actually work. Hazard exposure differs by setting, which is why
+// SB 553 requires the assessment to be site-specific rather than company-wide.
+export const siteTypeEnum = pgEnum('site_type', [
+    'OFFICE', 'WAREHOUSE', 'RETAIL', 'CONSTRUCTION', 'HEALTHCARE',
+    'EDUCATION', 'FIELD', 'VEHICLE', 'OTHER',
+]);
+
 export const planDocumentKindEnum = pgEnum('plan_document_kind', ['WVPP', 'EMERGENCY_PROCEDURES', 'REPORTING_POLICY', 'OTHER']);
 export const inviteStatusEnum = pgEnum('invite_status', ['PENDING', 'ACCEPTED', 'REVOKED', 'EXPIRED']);
 export const questionStatusEnum = pgEnum('question_status', ['OPEN', 'ANSWERED', 'CLOSED']);
@@ -41,6 +48,9 @@ export const users = pgTable('users', {
     // Onboarding discriminator: PERSONAL self-service vs CORPORATE org member
     accountType: accountTypeEnum('account_type').default('PERSONAL').notNull(),
     organizationId: uuid('organization_id').references(() => organizations.id),
+    // Which place of employment this person works at. Drives which hazard set
+    // they are trained on and must acknowledge.
+    siteId: uuid('site_id'),
     memberRole: memberRoleEnum('member_role'),
     // Language the learner receives content in. Falls back to the org default.
     locale: localeEnum('locale').default('en').notNull(),
@@ -178,6 +188,78 @@ export const organizationCourseConfig = pgTable('organization_course_config', {
 // The employer's written plan. The document row is the stable identity; every
 // edit creates a new version rather than overwriting, so an auditor can be told
 // exactly which text an employee reviewed on a given date.
+/**
+ * A physical place of employment.
+ *
+ * Labor Code 6401.9 requires hazard identification to be specific to the
+ * workplace, so hazards hang off a site rather than an organization. A company
+ * with a warehouse and a clinic owes two different assessments.
+ */
+export const sites = pgTable('sites', {
+    id: uuid('id').primaryKey().defaultRandom(),
+    organizationId: uuid('organization_id').references(() => organizations.id).notNull(),
+    name: text('name').notNull(),
+    address: text('address'),
+    siteType: siteTypeEnum('site_type').default('OTHER').notNull(),
+    isActive: boolean('is_active').default(true).notNull(),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+}, (table) => ({
+    orgIdx: index('sites_org_idx').on(table.organizationId),
+}));
+
+/**
+ * One identified hazard and the measure that corrects it.
+ *
+ * The four type flags are Cal/OSHA's classification, and a single hazard can
+ * carry more than one: a late-hours retail counter is both type 1 and type 2.
+ */
+export const siteHazards = pgTable('site_hazards', {
+    id: uuid('id').primaryKey().defaultRandom(),
+    siteId: uuid('site_id').references(() => sites.id).notNull(),
+    organizationId: uuid('organization_id').references(() => organizations.id).notNull(),
+    hazardText: text('hazard_text').notNull(),
+    correctiveMeasure: text('corrective_measure').notNull(),
+    type1CriminalIntent: boolean('type_1_criminal_intent').default(false).notNull(),
+    type2CustomerClient: boolean('type_2_customer_client').default(false).notNull(),
+    type3WorkerOnWorker: boolean('type_3_worker_on_worker').default(false).notNull(),
+    type4PersonalRelationship: boolean('type_4_personal_relationship').default(false).notNull(),
+    identifiedAt: timestamp('identified_at').defaultNow().notNull(),
+    correctedAt: timestamp('corrected_at'),
+    createdByUserId: uuid('created_by_user_id').references(() => users.id),
+    // Cal/OSHA keeps hazard identification, evaluation and correction for five
+    // years. Retired hazards stay on the row rather than being deleted.
+    retiredAt: timestamp('retired_at'),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+}, (table) => ({
+    siteIdx: index('site_hazards_site_idx').on(table.siteId),
+    orgIdx: index('site_hazards_org_idx').on(table.organizationId),
+}));
+
+/**
+ * An employee's sign-off on the hazards at their own site.
+ *
+ * Keyed on a fingerprint of the live hazard set rather than on individual
+ * rows. When a hazard is added or corrected the fingerprint changes, this
+ * acknowledgement stops matching, and the employer-specific gate reopens —
+ * which is exactly the statutory new-hazard retraining trigger, obtained
+ * without a separate mechanism to keep in sync.
+ */
+export const siteHazardAcknowledgements = pgTable('site_hazard_acknowledgements', {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: uuid('user_id').references(() => users.id).notNull(),
+    siteId: uuid('site_id').references(() => sites.id).notNull(),
+    organizationId: uuid('organization_id').references(() => organizations.id).notNull(),
+    hazardSetHash: text('hazard_set_hash').notNull(),
+    hazardCount: integer('hazard_count').default(0).notNull(),
+    typedFullName: text('typed_full_name').notNull(),
+    ipAddress: text('ip_address'),
+    userAgent: text('user_agent'),
+    acknowledgedAt: timestamp('acknowledged_at').defaultNow().notNull(),
+}, (table) => ({
+    unq: unique().on(table.userId, table.siteId, table.hazardSetHash),
+    orgIdx: index('site_hazard_ack_org_idx').on(table.organizationId),
+}));
+
 export const planDocuments = pgTable('plan_documents', {
     id: uuid('id').primaryKey().defaultRandom(),
     organizationId: uuid('organization_id').references(() => organizations.id).notNull(),

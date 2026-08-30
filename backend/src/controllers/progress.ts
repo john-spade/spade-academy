@@ -3,10 +3,11 @@ import {
     userModuleProgress, userLessonProgress, modules, lessons, courses,
     quizzes, quizAttempts, certificates, enrollments, planDocuments,
     planDocumentVersions, planAcknowledgements, companyQuestions,
-    interactionOffers, users,
+    interactionOffers, users, siteHazards, siteHazardAcknowledgements,
 } from '../db/schema.js';
-import { eq, and, count, inArray, desc } from 'drizzle-orm';
+import { eq, and, count, inArray, desc, isNull } from 'drizzle-orm';
 import { generateCertificateLogic } from './certificate.js';
+import { hazardSetHash } from './site.js';
 import type { Response } from 'express';
 import type { AuthRequest } from '../middleware/auth.js';
 
@@ -183,12 +184,15 @@ const requiredSeconds = (duration: number) =>
  *    contact's availability was on screen.
  */
 export const employerGateState = async (userId: string, courseId: string, requiresPlanAck: boolean) => {
-    const [learner] = await db.select({ organizationId: users.organizationId })
+    const [learner] = await db.select({ organizationId: users.organizationId, siteId: users.siteId })
         .from(users).where(eq(users.id, userId)).limit(1);
 
     const organizationId = learner?.organizationId ?? null;
     if (!organizationId) {
-        return { applies: false, planAcknowledged: true, interactionSatisfied: true, currentPlanVersionId: null };
+        return {
+            applies: false, planAcknowledged: true, hazardsAcknowledged: true,
+            interactionSatisfied: true, currentPlanVersionId: null, siteAssigned: true,
+        };
     }
 
     // Current published plan version for this organization, if any.
@@ -226,6 +230,44 @@ export const employerGateState = async (userId: string, courseId: string, requir
         }
     }
 
+    /*
+     * Site hazards. The employer-specific duty is not satisfied by the written
+     * plan alone — the assessment is site-specific, so the learner has to have
+     * signed off on the hazards where they actually work. Matching on the live
+     * hazard-set fingerprint means a newly added hazard reopens this gate
+     * without anything else having to notice.
+     */
+    let hazardsAcknowledged = true;
+    let siteAssigned = true;
+    if (requiresPlanAck) {
+        if (!learner?.siteId) {
+            // Nobody can be trained on the hazards of a site they have not been
+            // assigned to. That is the employer's gap to close.
+            siteAssigned = false;
+            hazardsAcknowledged = false;
+        } else {
+            const hazards = await db.select({
+                id: siteHazards.id,
+                hazardText: siteHazards.hazardText,
+                correctiveMeasure: siteHazards.correctiveMeasure,
+            }).from(siteHazards)
+                .where(and(eq(siteHazards.siteId, learner.siteId), isNull(siteHazards.retiredAt)));
+
+            if (hazards.length === 0) {
+                hazardsAcknowledged = false;
+            } else {
+                const [ack] = await db.select({ id: siteHazardAcknowledgements.id })
+                    .from(siteHazardAcknowledgements)
+                    .where(and(
+                        eq(siteHazardAcknowledgements.userId, userId),
+                        eq(siteHazardAcknowledgements.siteId, learner.siteId),
+                        eq(siteHazardAcknowledgements.hazardSetHash, hazardSetHash(hazards)),
+                    )).limit(1);
+                hazardsAcknowledged = Boolean(ack);
+            }
+        }
+    }
+
     const [answered] = await db.select({ id: companyQuestions.id })
         .from(companyQuestions)
         .where(and(
@@ -247,6 +289,8 @@ export const employerGateState = async (userId: string, courseId: string, requir
     return {
         applies: true,
         planAcknowledged,
+        hazardsAcknowledged,
+        siteAssigned,
         interactionSatisfied: Boolean(answered) || Boolean(attested),
         currentPlanVersionId,
     };
@@ -330,8 +374,11 @@ export const courseCompletionState = async (userId: string, courseId: string) =>
     // interactivity gates are per course. Counting all four together is what
     // makes the progress figure mean "ready for a certificate".
     const extraGates = employer.applies ? 2 : 0;
+    // Employer-specific is one gate covering both halves of the duty: the
+    // written plan and the hazards at this person's own site.
+    const employerSpecific = employer.planAcknowledged && employer.hazardsAcknowledged;
     const extraCleared = employer.applies
-        ? Number(employer.planAcknowledged) + Number(employer.interactionSatisfied)
+        ? Number(employerSpecific) + Number(employer.interactionSatisfied)
         : 0;
 
     const totalGates = moduleGates + extraGates;
@@ -437,6 +484,11 @@ export const checkAndGenerateCertificate = async (userId: string, courseId: stri
         const outstanding = state.modules.filter((m) => m.gated && !m.complete).map((m) => m.title);
         if (state.employerGates?.applies && !state.employerGates.planAcknowledged) {
             outstanding.push('sign-off on your employer’s current written plan');
+        }
+        if (state.employerGates?.applies && !state.employerGates.hazardsAcknowledged) {
+            outstanding.push(state.employerGates.siteAssigned
+                ? 'sign-off on the hazards at your site'
+                : 'a site assignment, so your employer’s hazard assessment applies to you');
         }
         if (state.employerGates?.applies && !state.employerGates.interactionSatisfied) {
             outstanding.push('the question-and-answer step with your employer’s contact');

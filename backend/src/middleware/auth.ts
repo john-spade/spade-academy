@@ -12,6 +12,8 @@ export interface AuthActor {
     role: string;
     accountType: 'PERSONAL' | 'CORPORATE';
     organizationId: string | null;
+    // Place of employment. Decides which hazard set this person is trained on.
+    siteId: string | null;
     memberRole: MemberRole | null;
     mustChangePassword: boolean;
     isActive: boolean;
@@ -56,6 +58,7 @@ export const authMiddleware = async (req: AuthRequest, res: Response, next: Next
         role: users.role,
         accountType: users.accountType,
         organizationId: users.organizationId,
+        siteId: users.siteId,
         memberRole: users.memberRole,
         mustChangePassword: users.mustChangePassword,
         isActive: users.isActive,
