@@ -2,9 +2,10 @@ import { db } from '../db/index.js';
 import {
     userModuleProgress, userLessonProgress, modules, lessons, courses,
     quizzes, quizAttempts, certificates, enrollments, planDocuments,
-    planDocumentVersions, planAcknowledgements,
+    planDocumentVersions, planAcknowledgements, companyQuestions,
+    interactionOffers, users,
 } from '../db/schema.js';
-import { eq, and, count, inArray } from 'drizzle-orm';
+import { eq, and, count, inArray, desc } from 'drizzle-orm';
 import { generateCertificateLogic } from './certificate.js';
 import type { Response } from 'express';
 import type { AuthRequest } from '../middleware/auth.js';
@@ -167,6 +168,90 @@ const requiredSeconds = (duration: number) =>
  * verified watched (if it has one); a module with neither is informational and
  * does not gate anything.
  */
+/**
+ * The two employer-specific gates, evaluated for corporate learners only.
+ *
+ * A personal learner has no employer plan and no designated contact, so
+ * neither gate can be satisfied or meaningfully required of them — under
+ * SB 553 both duties sit with the employer, not the worker.
+ *
+ *  - Employer-specific: the learner signed off on the plan version currently
+ *    published by their organization. Signing an old version does not count;
+ *    a revision is exactly when retraining is triggered.
+ *  - Interactivity: a question was asked and answered by the organization's
+ *    contact, or the learner explicitly attested they had none while the
+ *    contact's availability was on screen.
+ */
+export const employerGateState = async (userId: string, courseId: string, requiresPlanAck: boolean) => {
+    const [learner] = await db.select({ organizationId: users.organizationId })
+        .from(users).where(eq(users.id, userId)).limit(1);
+
+    const organizationId = learner?.organizationId ?? null;
+    if (!organizationId) {
+        return { applies: false, planAcknowledged: true, interactionSatisfied: true, currentPlanVersionId: null };
+    }
+
+    // Current published plan version for this organization, if any.
+    let currentPlanVersionId: string | null = null;
+    if (requiresPlanAck) {
+        const [version] = await db.select({ id: planDocumentVersions.id })
+            .from(planDocumentVersions)
+            .innerJoin(planDocuments, eq(planDocuments.id, planDocumentVersions.planDocumentId))
+            .where(and(
+                eq(planDocuments.organizationId, organizationId),
+                eq(planDocuments.kind, 'WVPP'),
+            ))
+            // Highest version number is the plan currently in force.
+            .orderBy(desc(planDocumentVersions.versionNumber))
+            .limit(1);
+        currentPlanVersionId = version?.id ?? null;
+    }
+
+    let planAcknowledged = true;
+    if (requiresPlanAck) {
+        if (!currentPlanVersionId) {
+            // The employer has not published a plan, so the learner cannot have
+            // been trained on it. This is the employer's gap, not the learner's,
+            // but the certificate must not claim otherwise.
+            planAcknowledged = false;
+        } else {
+            const [ack] = await db.select({ id: planAcknowledgements.id })
+                .from(planAcknowledgements)
+                .where(and(
+                    eq(planAcknowledgements.userId, userId),
+                    eq(planAcknowledgements.planDocumentVersionId, currentPlanVersionId),
+                ))
+                .limit(1);
+            planAcknowledged = Boolean(ack);
+        }
+    }
+
+    const [answered] = await db.select({ id: companyQuestions.id })
+        .from(companyQuestions)
+        .where(and(
+            eq(companyQuestions.userId, userId),
+            eq(companyQuestions.courseId, courseId),
+            eq(companyQuestions.status, 'ANSWERED'),
+        ))
+        .limit(1);
+
+    const [attested] = await db.select({ id: interactionOffers.id })
+        .from(interactionOffers)
+        .where(and(
+            eq(interactionOffers.userId, userId),
+            eq(interactionOffers.courseId, courseId),
+            eq(interactionOffers.attestedNoQuestions, true),
+        ))
+        .limit(1);
+
+    return {
+        applies: true,
+        planAcknowledged,
+        interactionSatisfied: Boolean(answered) || Boolean(attested),
+        currentPlanVersionId,
+    };
+};
+
 export const courseCompletionState = async (userId: string, courseId: string) => {
     const courseModules = await db.select({
         id: modules.id, video: modules.video, duration: modules.duration, title: modules.title, order: modules.order,
@@ -231,8 +316,26 @@ export const courseCompletionState = async (userId: string, courseId: string) =>
     });
 
     const gatedModules = moduleStates.filter((m) => m.gated);
-    const clearedGates = gatedModules.filter((m) => m.complete).length;
-    const totalGates = gatedModules.length;
+    const moduleGatesCleared = gatedModules.filter((m) => m.complete).length;
+    const moduleGates = gatedModules.length;
+
+    const [course] = await db.select({ requiresPlanAcknowledgement: courses.requiresPlanAcknowledgement })
+        .from(courses).where(eq(courses.id, courseId)).limit(1);
+
+    const employer = await employerGateState(
+        userId, courseId, Boolean(course?.requiresPlanAcknowledgement),
+    );
+
+    // Content and comprehension are per module; the employer-specific and
+    // interactivity gates are per course. Counting all four together is what
+    // makes the progress figure mean "ready for a certificate".
+    const extraGates = employer.applies ? 2 : 0;
+    const extraCleared = employer.applies
+        ? Number(employer.planAcknowledged) + Number(employer.interactionSatisfied)
+        : 0;
+
+    const totalGates = moduleGates + extraGates;
+    const clearedGates = moduleGatesCleared + extraCleared;
 
     return {
         totalGates,
@@ -242,6 +345,7 @@ export const courseCompletionState = async (userId: string, courseId: string) =>
         totalQuizzes: quizIds.length,
         passedQuizzes: passedQuizIds.size,
         modules: moduleStates,
+        employerGates: employer,
     };
 };
 
@@ -331,6 +435,12 @@ export const checkAndGenerateCertificate = async (userId: string, courseId: stri
 
     if (!state.isComplete) {
         const outstanding = state.modules.filter((m) => m.gated && !m.complete).map((m) => m.title);
+        if (state.employerGates?.applies && !state.employerGates.planAcknowledged) {
+            outstanding.push('sign-off on your employer’s current written plan');
+        }
+        if (state.employerGates?.applies && !state.employerGates.interactionSatisfied) {
+            outstanding.push('the question-and-answer step with your employer’s contact');
+        }
         throw new Error(`Requirements not met: ${state.clearedGates}/${state.totalGates} sections complete. Outstanding: ${outstanding.join(', ')}`);
     }
 

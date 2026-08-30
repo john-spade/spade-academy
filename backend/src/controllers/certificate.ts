@@ -75,11 +75,51 @@ export async function renderCertificate({
     const nameBuffer = textLayer((recipientName || 'Unknown Recipient').trim().toUpperCase(), 400, 200, '#000000');
     const courseBuffer = textLayer(courseTitle.toUpperCase(), 200, 65, '#333333');
 
+    /**
+     * Scope disclaimer.
+     *
+     * Verge issues these under Spade's name against another company's legal
+     * obligation, so the certificate has to say plainly what it is not: it is
+     * not a licence, and it does not move responsibility for the employer's own
+     * written plan or hazard assessment onto us. Cal/OSHA's own model plan
+     * carries the equivalent caveat.
+     */
+    const disclaimerLines = [
+        'This certificate documents completion of the named course on the date shown.',
+        'It is not a government licence, registration, or professional certification.',
+        'The employer remains responsible for its own written Workplace Violence',
+        'Prevention Plan, its site-specific hazard assessment, and its recordkeeping.',
+    ];
+
+    const disclaimerLayer = () => {
+        const lineHeight = 46;
+        const canvas = createCanvas(4000, disclaimerLines.length * lineHeight + 20);
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#5a5a5a';
+        ctx.font = `34px ${fontName}`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        disclaimerLines.forEach((line, index) => {
+            ctx.fillText(line, 2000, 10 + lineHeight / 2 + index * lineHeight);
+        });
+        return canvas.toBuffer('image/png');
+    };
+
+    const disclaimerBuffer = disclaimerLayer();
+    const disclaimerHeight = disclaimerLines.length * 46 + 20;
+
+    // Anchor to the template's real height rather than a hardcoded offset, so a
+    // template of a different size does not push the composite out of bounds.
+    const templateMeta = await sharp(templatePath).metadata();
+    const templateHeight = templateMeta.height ?? 3300;
+    const disclaimerTop = Math.max(0, templateHeight - disclaimerHeight - 80);
+
     const png = await sharp(templatePath)
         .composite([
             { input: nameBuffer, top: 1280, left: 0 },
             { input: courseBuffer, top: 1520, left: 0 },
             { input: qrBuffer, top: 2750, left: 120 },
+            { input: disclaimerBuffer, top: disclaimerTop, left: 0 },
         ])
         .png({ quality: 100 })
         .toBuffer();

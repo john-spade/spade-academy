@@ -243,7 +243,9 @@ export const modules = pgTable('modules', {
 export const quizzes = pgTable('quizzes', {
     id: uuid('id').primaryKey().defaultRandom(),
     moduleId: uuid('module_id').references(() => modules.id).notNull().unique(),
-    passMark: integer('pass_mark').default(70).notNull(),
+    // 80 is the standard Verge issues certificates against. A lower bar
+    // would put a certificate behind comprehension we did not verify.
+    passMark: integer('pass_mark').default(80).notNull(),
     maxAttempts: integer('max_attempts').default(5).notNull(),
 });
 
@@ -347,6 +349,11 @@ export const interactionOffers = pgTable('interaction_offers', {
     userId: uuid('user_id').references(() => users.id).notNull(),
     courseId: uuid('course_id').references(() => courses.id).notNull(),
     moduleId: uuid('module_id').references(() => modules.id),
+    // A displayed offer is not evidence anybody read it. The interactivity
+    // gate needs a deliberate act, so only an explicit attestation counts —
+    // recorded alongside the contact who was shown as available at the time.
+    attestedNoQuestions: boolean('attested_no_questions').default(false).notNull(),
+    contactShown: text('contact_shown'),
     offeredAt: timestamp('offered_at').defaultNow().notNull(),
 }, (table) => ({
     userCourseIdx: index('interaction_offers_user_course_idx').on(table.userId, table.courseId),

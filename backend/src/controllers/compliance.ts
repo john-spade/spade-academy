@@ -102,12 +102,19 @@ export const recordInteractionOffer = async (req: AuthRequest, res: Response) =>
     if (!actor) return res.status(401).json({ message: 'Unauthorized' });
 
     try {
+        // attested=true is the learner stating they have no questions while the
+        // contact's availability was displayed. Without it this row is only an
+        // impression, which is not evidence of an interactive opportunity.
+        const attested = req.body?.attestedNoQuestions === true;
+
         await db.insert(interactionOffers).values({
             userId: actor.id,
             courseId,
             moduleId: typeof req.body?.moduleId === 'string' ? req.body.moduleId : null,
+            attestedNoQuestions: attested,
+            contactShown: typeof req.body?.contactShown === 'string' ? req.body.contactShown : null,
         });
-        res.status(201).json({ recorded: true });
+        res.status(201).json({ recorded: true, attested });
     } catch (error) {
         console.error('Interaction offer error:', error);
         res.status(500).json({ message: 'Internal server error' });
