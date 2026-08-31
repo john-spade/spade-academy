@@ -3,7 +3,7 @@ import { z } from 'zod';
 import {
     login, getMe, registerPersonal, registerCorporate, refresh,
     inspectInvite, acceptInvite, requestPasswordReset, resetPassword, changePassword,
-    verifyEmail, resendEmailVerification,
+    verifyEmail, resendEmailVerification, firebaseMailSession, firebaseConfirmEmail,
 } from '../controllers/auth.js';
 import { authMiddleware } from '../middleware/auth.js';
 import { validate } from '../middleware/validate.js';
@@ -50,6 +50,11 @@ router.post('/email/verify', authLimiter, validate(z.object({
     token: z.string().min(10),
 })), verifyEmail);
 router.post('/email/verify/resend', authMiddleware, authLimiter, resendEmailVerification);
+
+// Trial email delivery through Firebase. Rate limited like the SMTP resend:
+// each call sends a real message, so the limit is the point.
+router.post('/firebase/session', authMiddleware, authLimiter, firebaseMailSession);
+router.post('/firebase/confirm', authMiddleware, firebaseConfirmEmail);
 
 router.post('/password/forgot', authLimiter, requestPasswordReset);
 router.post('/password/reset', authLimiter, validate(z.object({

@@ -5,6 +5,7 @@ import { useAuth } from '../context/AuthContext';
 import { errorMessage } from '../lib/api-client';
 import api from '../services/api';
 import { MARKETING_HOME } from '../lib/marketing';
+import { isStaffHost, customerOrigin } from '../lib/host';
 import '../styles/login.css';
 
 
@@ -21,6 +22,11 @@ export const LoginPage = () => {
     // credentials are checked — the account itself decides what it is — it
     // only confirms they are on the right door and adjusts the wording.
     const account = params.get('account') === 'corporate' ? 'corporate' : null;
+
+    // The staff console is a different site on its own hostname. Its sign-in
+    // has no personal/corporate choice and no way to create an account: staff
+    // accounts are issued, never self-served.
+    const staff = isStaffHost();
 
     const handleSubmit = async (event) => {
         event.preventDefault();
@@ -47,9 +53,11 @@ export const LoginPage = () => {
                     from assistive tech and dropped entirely on small screens. */}
                 <aside className="auth-visual" aria-hidden="true">
                     <img
-                        src={account === 'corporate'
-                            ? 'https://images.pexels.com/photos/5946219/pexels-photo-5946219.jpeg?auto=compress&cs=tinysrgb&w=1200'
-                            : 'https://images.pexels.com/photos/8297137/pexels-photo-8297137.jpeg?auto=compress&cs=tinysrgb&w=1200'}
+                        src={staff
+                            ? 'https://images.pexels.com/photos/3182812/pexels-photo-3182812.jpeg?auto=compress&cs=tinysrgb&w=1200'
+                            : account === 'corporate'
+                                ? 'https://images.pexels.com/photos/5946219/pexels-photo-5946219.jpeg?auto=compress&cs=tinysrgb&w=1200'
+                                : 'https://images.pexels.com/photos/8297137/pexels-photo-8297137.jpeg?auto=compress&cs=tinysrgb&w=1200'}
                         alt=""
                         loading="eager"
                     />
@@ -60,7 +68,12 @@ export const LoginPage = () => {
                         </a>
                     </div>
                     <div className="auth-visual-caption">
-                        {account === 'corporate' ? (
+                        {staff ? (
+                            <>
+                                <h2>The console behind<br />the compliance.</h2>
+                                <p>Verge Academy staff only.</p>
+                            </>
+                        ) : account === 'corporate' ? (
                             <>
                                 <h2>Know who is trained,<br />and prove it.</h2>
                                 <p>Your workforce, your written plan, your records.</p>
@@ -77,17 +90,26 @@ export const LoginPage = () => {
                 <main className="auth-form-pane">
                     <div className="auth-form-inner">
                         <p className="eyebrow auth-eyebrow">
-                            {account === 'corporate' ? 'Corporate account' : 'Personal account'}
+                            {staff ? 'Verge staff' : account === 'corporate' ? 'Corporate account' : 'Personal account'}
                         </p>
-                        <h1>Sign in</h1>
-                        <p className="auth-lede">
-                            {account === 'corporate'
-                                ? <>Not a workforce account? <Link to="/login?account=personal">Sign in personally</Link></>
-                                : <>Managing a workforce? <Link to="/login?account=corporate">Sign in as an organization</Link></>}
-                        </p>
-                        <p className="auth-lede">
-                            New to Verge? <Link to={`/signup${account === 'corporate' ? '?mode=corporate' : ''}`}>Create an account</Link>
-                        </p>
+                        <h1>{staff ? 'Operator console' : 'Sign in'}</h1>
+                        {staff ? (
+                            <p className="auth-lede">
+                                Looking for your own training?{' '}
+                                <a href={customerOrigin()}>Verge Academy is over here</a>.
+                            </p>
+                        ) : (
+                            <>
+                                <p className="auth-lede">
+                                    {account === 'corporate'
+                                        ? <>Not a workforce account? <Link to="/login?account=personal">Sign in personally</Link></>
+                                        : <>Managing a workforce? <Link to="/login?account=corporate">Sign in as an organization</Link></>}
+                                </p>
+                                <p className="auth-lede">
+                                    New to Verge? <Link to={`/signup${account === 'corporate' ? '?mode=corporate' : ''}`}>Create an account</Link>
+                                </p>
+                            </>
+                        )}
 
                         {params.get('expired') && !error && (
                             <div className="auth-notice">

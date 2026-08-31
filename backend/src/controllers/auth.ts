@@ -14,6 +14,7 @@ import {
 } from '../utils/auth.js';
 import { FRONTEND_URL, PASSWORD_RESET_TTL_MINUTES, EMAIL_VERIFY_TTL_HOURS } from '../config.js';
 import { sendMail, verifyEmailEmail, passwordResetEmail } from '../services/mailer.js';
+import { firebaseEnabled, ensureFirebaseUser, mintCustomToken, isEmailVerifiedInFirebase } from '../services/firebase.js';
 import { recordAudit } from '../services/audit.js';
 import type { AuthRequest } from '../middleware/auth.js';
 
@@ -525,5 +526,76 @@ export const getMe = async (req: AuthRequest, res: Response) => {
     } catch (error) {
         console.error('getMe error:', error);
         res.status(500).json({ message: 'Internal server error' });
+    }
+};
+
+
+/**
+ * POST /api/auth/firebase/session
+ *
+ * Hands the browser a one-time token so it can ask Google to send this
+ * account's confirmation message. Only the client SDK triggers delivery —
+ * the Admin SDK generates a link but will not send it, which would leave us
+ * needing the SMTP domain we do not yet have.
+ *
+ * Accounts without an address (employee-ID logins, most of the roster) have
+ * nothing to confirm and are told so rather than given a token.
+ */
+export const firebaseMailSession = async (req: Request, res: Response) => {
+    const actor = (req as any).actor ?? (req as any).user;
+
+    if (!firebaseEnabled()) {
+        return res.status(503).json({ message: 'Firebase delivery is not configured.' });
+    }
+
+    try {
+        const [user] = await db.select().from(users).where(eq(users.id, actor.id)).limit(1);
+        if (!user?.email) {
+            return res.status(400).json({ message: 'This account has no email address to confirm.' });
+        }
+        if (user.emailVerifiedAt) {
+            return res.json({ alreadyVerified: true });
+        }
+
+        await ensureFirebaseUser(user.id, user.email, user.fullName ?? undefined);
+        const token = await mintCustomToken(user.id);
+
+        return res.json({ token, email: user.email });
+    } catch (error) {
+        console.error('Firebase mail session error:', error);
+        return res.status(500).json({ message: 'Could not start email confirmation.' });
+    }
+};
+
+/**
+ * POST /api/auth/firebase/confirm
+ *
+ * Copies a confirmation Google has recorded into Verge's own record.
+ *
+ * The browser is not believed: it reports that the user came back, and this
+ * asks Firebase directly. Verge's `email_verified_at` is what gates the
+ * product, so it is only ever written from an authoritative answer.
+ */
+export const firebaseConfirmEmail = async (req: Request, res: Response) => {
+    const actor = (req as any).actor ?? (req as any).user;
+
+    if (!firebaseEnabled()) {
+        return res.status(503).json({ message: 'Firebase delivery is not configured.' });
+    }
+
+    try {
+        const [user] = await db.select().from(users).where(eq(users.id, actor.id)).limit(1);
+        if (!user) return res.status(404).json({ message: 'Account not found.' });
+        if (user.emailVerifiedAt) return res.json({ verified: true });
+
+        if (!(await isEmailVerifiedInFirebase(user.id))) {
+            return res.json({ verified: false });
+        }
+
+        await db.update(users).set({ emailVerifiedAt: new Date() }).where(eq(users.id, user.id));
+        return res.json({ verified: true });
+    } catch (error) {
+        console.error('Firebase confirm error:', error);
+        return res.status(500).json({ message: 'Could not confirm this address.' });
     }
 };

@@ -183,15 +183,88 @@ const requiredSeconds = (duration: number) =>
  *    contact, or the learner explicitly attested they had none while the
  *    contact's availability was on screen.
  */
-export const employerGateState = async (userId: string, courseId: string, requiresPlanAck: boolean) => {
+export /**
+ * The interactivity gate, evaluated the same way for both account types.
+ *
+ * SB 553 asks for an opportunity to ask questions of someone knowledgeable
+ * about the plan. That opportunity is owed to a personal learner as much as
+ * to an employee — the difference is only who answers: the employer's own
+ * designated person, or Spade Security as the training provider when there
+ * is no employer.
+ */
+const interactivityState = async (userId: string, courseId: string, hasEmployer: boolean) => {
+    const [coursePolicy] = await db.select({
+        qaPolicy: courses.qaPolicy,
+        qaBlocksCompletion: courses.qaBlocksCompletion,
+    }).from(courses).where(eq(courses.id, courseId)).limit(1);
+
+    const policy = coursePolicy?.qaPolicy ?? 'OFFER';
+    const responderScope = hasEmployer ? ('EMPLOYER' as const) : ('PLATFORM' as const);
+
+    if (policy === 'NONE') {
+        return {
+            qaPolicy: policy, responderScope,
+            interactivityApplies: false,
+            interactionSatisfied: true,
+            pendingEmployerResponse: false,
+        };
+    }
+
+    const [answered] = await db.select({ id: companyQuestions.id })
+        .from(companyQuestions)
+        .where(and(
+            eq(companyQuestions.userId, userId),
+            eq(companyQuestions.courseId, courseId),
+            eq(companyQuestions.status, 'ANSWERED'),
+        )).limit(1);
+
+    const [attested] = await db.select({ id: interactionOffers.id })
+        .from(interactionOffers)
+        .where(and(
+            eq(interactionOffers.userId, userId),
+            eq(interactionOffers.courseId, courseId),
+            eq(interactionOffers.attestedNoQuestions, true),
+        )).limit(1);
+
+    // A question still waiting on whoever it was routed to.
+    const [waiting] = await db.select({ id: companyQuestions.id })
+        .from(companyQuestions)
+        .where(and(
+            eq(companyQuestions.userId, userId),
+            eq(companyQuestions.courseId, courseId),
+            inArray(companyQuestions.status, ['OPEN', 'IN_PROGRESS']),
+        )).limit(1);
+
+    // Asking is a deliberate act that outranks any earlier attestation: once
+    // someone has raised a question, "I have no questions" is no longer true,
+    // and the certificate waits for a reply.
+    const pendingEmployerResponse = policy === 'PLAN_CONTACT'
+        && coursePolicy?.qaBlocksCompletion === true
+        && Boolean(waiting);
+
+    return {
+        qaPolicy: policy,
+        responderScope,
+        interactivityApplies: true,
+        interactionSatisfied: (Boolean(answered) || Boolean(attested)) && !pendingEmployerResponse,
+        pendingEmployerResponse,
+    };
+};
+
+const employerGateState = async (userId: string, courseId: string, requiresPlanAck: boolean) => {
     const [learner] = await db.select({ organizationId: users.organizationId, siteId: users.siteId })
         .from(users).where(eq(users.id, userId)).limit(1);
 
     const organizationId = learner?.organizationId ?? null;
     if (!organizationId) {
+        // No employer means no written plan and no site hazards to sign off.
+        // The opportunity to ask questions is still owed, answered by Spade
+        // Security as the training provider.
+        const interactivity = await interactivityState(userId, courseId, false);
         return {
             applies: false, planAcknowledged: true, hazardsAcknowledged: true,
-            interactionSatisfied: true, currentPlanVersionId: null, siteAssigned: true,
+            siteAssigned: true, currentPlanVersionId: null,
+            ...interactivity,
         };
     }
 
@@ -268,31 +341,15 @@ export const employerGateState = async (userId: string, courseId: string, requir
         }
     }
 
-    const [answered] = await db.select({ id: companyQuestions.id })
-        .from(companyQuestions)
-        .where(and(
-            eq(companyQuestions.userId, userId),
-            eq(companyQuestions.courseId, courseId),
-            eq(companyQuestions.status, 'ANSWERED'),
-        ))
-        .limit(1);
-
-    const [attested] = await db.select({ id: interactionOffers.id })
-        .from(interactionOffers)
-        .where(and(
-            eq(interactionOffers.userId, userId),
-            eq(interactionOffers.courseId, courseId),
-            eq(interactionOffers.attestedNoQuestions, true),
-        ))
-        .limit(1);
+    const interactivity = await interactivityState(userId, courseId, true);
 
     return {
         applies: true,
         planAcknowledged,
         hazardsAcknowledged,
         siteAssigned,
-        interactionSatisfied: Boolean(answered) || Boolean(attested),
         currentPlanVersionId,
+        ...interactivity,
     };
 };
 
@@ -373,22 +430,40 @@ export const courseCompletionState = async (userId: string, courseId: string) =>
     // Content and comprehension are per module; the employer-specific and
     // interactivity gates are per course. Counting all four together is what
     // makes the progress figure mean "ready for a certificate".
-    const extraGates = employer.applies ? 2 : 0;
-    // Employer-specific is one gate covering both halves of the duty: the
-    // written plan and the hazards at this person's own site.
+    // The two are counted separately because they do not always both apply.
+    // A personal learner owes the interactivity gate but has no employer plan
+    // to acknowledge; counting them as one would either invent a gate they
+    // cannot clear or quietly drop one they owe.
     const employerSpecific = employer.planAcknowledged && employer.hazardsAcknowledged;
-    const extraCleared = employer.applies
-        ? Number(employerSpecific) + Number(employer.interactionSatisfied)
-        : 0;
+    const extraGates = Number(employer.applies) + Number(employer.interactivityApplies);
+    const extraCleared = (employer.applies ? Number(employerSpecific) : 0)
+        + (employer.interactivityApplies ? Number(employer.interactionSatisfied) : 0);
 
     const totalGates = moduleGates + extraGates;
     const clearedGates = moduleGatesCleared + extraCleared;
+
+    const isComplete = totalGates > 0 && clearedGates === totalGates;
+
+    /**
+     * Why this learner is not finished, when the only thing left is someone
+     * else's action.
+     *
+     * Worth naming separately: "83% complete" reads as the employee's fault,
+     * when in fact they have done everything asked and the employer owes them
+     * an answer. Employers see the same phrase on their dashboard.
+     */
+    const completionState = isComplete
+        ? 'COMPLETE'
+        : employer.pendingEmployerResponse
+            ? 'PENDING_EMPLOYER_RESPONSE'
+            : 'IN_PROGRESS';
 
     return {
         totalGates,
         clearedGates,
         completionPercent: totalGates > 0 ? Math.round((clearedGates / totalGates) * 100) : 0,
-        isComplete: totalGates > 0 && clearedGates === totalGates,
+        isComplete,
+        completionState,
         totalQuizzes: quizIds.length,
         passedQuizzes: passedQuizIds.size,
         modules: moduleStates,

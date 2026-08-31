@@ -31,6 +31,12 @@ export const api = {
         apiClient.post('/auth/email/verify', { token }).then((r) => r.data),
     resendEmailVerification: () =>
         apiClient.post('/auth/email/verify/resend').then((r) => r.data),
+    /** A one-time token so the browser can ask Google to send the message. */
+    firebaseMailSession: () =>
+        apiClient.post('/auth/firebase/session').then((r) => r.data),
+    /** Copies a confirmation Google recorded into Verge's own record. */
+    firebaseConfirmEmail: () =>
+        apiClient.post('/auth/firebase/confirm').then((r) => r.data),
     changePassword: (currentPassword, newPassword) =>
         apiClient.post('/auth/password/change', { currentPassword, newPassword }).then((r) => r.data),
 
@@ -72,8 +78,9 @@ export const api = {
     getModuleQuiz: (moduleId) => apiClient.get(`/admin/modules/${moduleId}/quiz`).then((r) => r.data),
     submitModuleQuiz: (moduleId, answers) =>
         apiClient.post(`/admin/modules/${moduleId}/quiz/submit`, { answers }).then((r) => r.data),
-    updateModuleQuiz: (moduleId, questions) =>
-        apiClient.put(`/admin/modules/${moduleId}/quiz`, { questions }).then((r) => r.data),
+    /** Replaces the module's whole assessment: questions, pass mark and attempts. */
+    updateModuleQuiz: (moduleId, payload) =>
+        apiClient.put(`/admin/modules/${moduleId}/quiz`, payload).then((r) => r.data),
 
     myQuizAttempts: () => apiClient.get('/quizzes/attempts').then((r) => r.data),
     quizAttempt: (attemptId) => apiClient.get(`/quizzes/attempts/${attemptId}`).then((r) => r.data),
@@ -139,15 +146,41 @@ export const api = {
     notifications: () => apiClient.get('/notifications').then((r) => r.data),
     markNotificationsRead: (ids) => apiClient.post('/notifications/mark-read', { ids }).then((r) => r.data),
 
+    // ─────────── support ───────────
+    /** The signed-in person's own support conversations. */
+    mySupportThreads: () => apiClient.get('/support/threads').then((r) => r.data),
+    createSupportThread: (payload) => apiClient.post('/support/threads', payload).then((r) => r.data),
+    supportThread: (id) => apiClient.get(`/support/threads/${id}`).then((r) => r.data),
+    sendSupportMessage: (id, body) =>
+        apiClient.post(`/support/threads/${id}/messages`, { body }).then((r) => r.data),
+    /** Verge staff: every customer conversation. */
+    supportInbox: (status) =>
+        apiClient.get('/support/inbox', { params: status ? { status } : {} }).then((r) => r.data),
+    setSupportThreadStatus: (id, status) =>
+        apiClient.patch(`/support/threads/${id}`, { status }).then((r) => r.data),
+
     // ─────────── uploads ───────────
-    /** kind is one of: video, image, plan. The server enforces role and type. */
-    upload: (file, kind = 'image') => {
+    /**
+     * kind is one of: video, image, plan. The server enforces role and type.
+     *
+     * onProgress reports whole percent. Course videos run to hundreds of
+     * megabytes, and without it the form looks hung for minutes.
+     */
+    upload: (file, kind = 'image', onProgress) => {
         const form = new FormData();
         form.append('file', file);
         return apiClient
             .post('/upload', form, {
                 params: { kind },
                 headers: { 'Content-Type': 'multipart/form-data' },
+                onUploadProgress: onProgress
+                    ? (event) => {
+                        // total is absent on some transports; report nothing
+                        // rather than dividing by undefined and showing NaN%.
+                        if (!event.total) return;
+                        onProgress(Math.round((event.loaded * 100) / event.total));
+                    }
+                    : undefined,
             })
             .then((r) => r.data);
     },

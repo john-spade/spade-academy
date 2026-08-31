@@ -50,6 +50,7 @@ export const MARKETING_URL = (process.env.MARKETING_URL || 'http://localhost:808
 // so invites and resets still produce a usable link in development.
 export const SMTP_URL = process.env.SMTP_URL;
 export const MAIL_FROM = process.env.MAIL_FROM || 'Verge Academy <academy@spadesecurityservices.com>';
+export const FIREBASE_SERVICE_ACCOUNT_PATH = process.env.FIREBASE_SERVICE_ACCOUNT_PATH;
 
 // Token lifetimes.
 export const ACCESS_TOKEN_TTL = process.env.ACCESS_TOKEN_TTL || '2h';

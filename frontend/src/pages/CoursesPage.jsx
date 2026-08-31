@@ -23,6 +23,7 @@ const emptyForm = {
     trainingSummary: '',
     trainingFacilitatorName: '',
     trainingFacilitatorQualifications: '',
+    priceUsd: '9.99',
 };
 
 /**
@@ -73,7 +74,12 @@ export function CoursesPage() {
                 const uploaded = await api.upload(thumbnail, 'image');
                 thumbnailUrl = uploaded.url;
             }
-            const created = await api.createCourse({ ...form, thumbnail: thumbnailUrl });
+            const { priceUsd, ...rest } = form;
+            // The API stores whole cents. Blank means "leave it at the default",
+            // and 0 is a real value — a course a personal learner takes free —
+            // so it has to survive the conversion rather than be treated as unset.
+            const priceUsdCents = priceUsd === '' ? undefined : Math.round(Number(priceUsd) * 100);
+            const created = await api.createCourse({ ...rest, priceUsdCents, thumbnail: thumbnailUrl });
             notify({ type: 'success', message: `${created.title} created.` });
             closeModal();
             await load();
@@ -157,7 +163,7 @@ export function CoursesPage() {
                                     type="button"
                                     className="catalog-menu"
                                     aria-label={`Manage ${course.title}`}
-                                    onClick={() => navigate(`/platform/courses/${course.id}`)}
+                                    onClick={() => navigate(`/courses/${course.id}`)}
                                 >
                                     <MoreVertical size={16} aria-hidden="true" />
                                 </button>
@@ -172,7 +178,7 @@ export function CoursesPage() {
                                 <span><Layers size={14} aria-hidden="true" /> {course.moduleCount} module{course.moduleCount === 1 ? '' : 's'}</span>
                                 <span><BookOpen size={14} aria-hidden="true" /> {course.lessonCount} lesson{course.lessonCount === 1 ? '' : 's'}</span>
                                 <button type="button" className="text-link"
-                                    onClick={() => navigate(`/platform/courses/${course.id}`)}>
+                                    onClick={() => navigate(`/courses/${course.id}`)}>
                                     Manage
                                 </button>
                             </footer>
@@ -210,6 +216,21 @@ export function CoursesPage() {
                                             onChange={(e) => setThumbnail(e.target.files?.[0] ?? null)} />
                                         <p className="field-note">
                                             {thumbnail ? `Selected: ${thumbnail.name}` : 'PNG, JPEG, or WebP · up to 10 MB'}
+                                        </p>
+                                    </div>
+
+                                    <div className="field">
+                                        <label htmlFor="c-price">Price</label>
+                                        <div className="input-prefix">
+                                            <span aria-hidden="true">$</span>
+                                            <input id="c-price" type="number" min="0" step="0.01"
+                                                value={form.priceUsd}
+                                                onChange={(e) => setForm({ ...form, priceUsd: e.target.value })} />
+                                        </div>
+                                        <p className="field-note">
+                                            {Number(form.priceUsd) === 0
+                                                ? 'Free — personal learners can start this without paying.'
+                                                : 'What a personal learner pays. Seats assigned by an employer are covered by their plan.'}
                                         </p>
                                     </div>
 

@@ -7,6 +7,7 @@ import api from '../services/api';
 import { errorMessage } from '../lib/api-client';
 import { useNotification } from '../context/NotificationContext';
 import { LoadingScreen } from '../components/Common/LoadingScreen';
+import { VideoField } from '../components/Common/VideoField';
 import '../styles/courses.css';
 
 const emptyModule = { title: '', description: '', video: '', duration: 600 };
@@ -69,7 +70,7 @@ export function PlatformCourseModulesPage() {
 
     return (
         <div className="catalog-page">
-            <Link className="back-link" to="/platform/courses">
+            <Link className="back-link" to="/courses">
                 <ArrowLeft size={17} aria-hidden="true" /> Back to courses
             </Link>
 
@@ -103,7 +104,7 @@ export function PlatformCourseModulesPage() {
                                     type="button"
                                     className="catalog-menu"
                                     aria-label={`Manage ${module.title}`}
-                                    onClick={() => navigate(`/platform/courses/${courseId}/modules/${module.id}`)}
+                                    onClick={() => navigate(`/courses/${courseId}/modules/${module.id}`)}
                                 >
                                     <MoreVertical size={16} aria-hidden="true" />
                                 </button>
@@ -120,7 +121,7 @@ export function PlatformCourseModulesPage() {
                                     {module.lessonCount} lesson{module.lessonCount === 1 ? '' : 's'}
                                 </span>
                                 <button type="button" className="text-link"
-                                    onClick={() => navigate(`/platform/courses/${courseId}/modules/${module.id}`)}>
+                                    onClick={() => navigate(`/courses/${courseId}/modules/${module.id}`)}>
                                     Manage
                                 </button>
                             </footer>
@@ -155,12 +156,11 @@ export function PlatformCourseModulesPage() {
                                         onChange={(e) => setForm({ ...form, description: e.target.value })} />
                                 </div>
 
-                                <div className="field">
-                                    <label htmlFor="m-video">Video URL</label>
-                                    <input id="m-video" value={form.video}
-                                        placeholder="https://…"
-                                        onChange={(e) => setForm({ ...form, video: e.target.value })} />
-                                </div>
+                                <VideoField
+                                    id="m-video"
+                                    value={form.video}
+                                    onChange={(video) => setForm({ ...form, video })}
+                                />
 
                                 <div className="field">
                                     <label htmlFor="m-duration">Runtime (seconds)</label>
