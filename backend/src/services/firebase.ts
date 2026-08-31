@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { initializeApp, cert, getApps, type App } from 'firebase-admin/app';
 import { getAuth, type Auth } from 'firebase-admin/auth';
-import { FIREBASE_SERVICE_ACCOUNT_PATH } from '../config.js';
+import { FIREBASE_SERVICE_ACCOUNT_PATH, FIREBASE_SERVICE_ACCOUNT_JSON } from '../config.js';
 
 /**
  * Firebase Admin, used for one job during the trial: getting verification
@@ -19,17 +19,39 @@ import { FIREBASE_SERVICE_ACCOUNT_PATH } from '../config.js';
 let app: App | null = null;
 let auth: Auth | null = null;
 
-if (FIREBASE_SERVICE_ACCOUNT_PATH) {
-    try {
-        const credentials = JSON.parse(readFileSync(FIREBASE_SERVICE_ACCOUNT_PATH, 'utf8'));
-        app = getApps()[0] ?? initializeApp({ credential: cert(credentials) }, 'verge-mail');
+/**
+ * The service-account credential, from wherever this environment keeps it.
+ *
+ * Inline JSON wins: a deployed host has no filesystem to drop a key file on,
+ * so the path form is a development convenience rather than the primary way
+ * in. Newlines inside the private key survive either route — a value pasted
+ * into a dashboard often arrives with them escaped.
+ */
+const loadCredential = (): Record<string, any> | null => {
+    if (FIREBASE_SERVICE_ACCOUNT_JSON) {
+        const parsed = JSON.parse(FIREBASE_SERVICE_ACCOUNT_JSON);
+        if (typeof parsed.private_key === 'string') {
+            parsed.private_key = parsed.private_key.replace(/\\n/g, '\n');
+        }
+        return parsed;
+    }
+    if (FIREBASE_SERVICE_ACCOUNT_PATH) {
+        return JSON.parse(readFileSync(FIREBASE_SERVICE_ACCOUNT_PATH, 'utf8'));
+    }
+    return null;
+};
+
+try {
+    const credentials = loadCredential();
+    if (credentials) {
+        app = getApps()[0] ?? initializeApp({ credential: cert(credentials as any) }, 'verge-mail');
         auth = getAuth(app);
         console.log(`[firebase] admin ready for project ${credentials.project_id}`);
-    } catch (error) {
-        // A missing or malformed key must not take the API down: mail simply
-        // falls back to SMTP, which is where it was before Firebase existed.
-        console.warn('[firebase] disabled:', error instanceof Error ? error.message : error);
     }
+} catch (error) {
+    // A missing or malformed key must not take the API down: mail simply
+    // falls back to SMTP, which is where it was before Firebase existed.
+    console.warn('[firebase] disabled:', error instanceof Error ? error.message : error);
 }
 
 export const firebaseEnabled = () => auth !== null;
