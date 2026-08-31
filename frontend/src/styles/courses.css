@@ -624,10 +624,29 @@
     align-items: center;
     gap: 10px;
 }
+/* Styled explicitly: these sit in a bare <li>, not inside a .field, so the
+   form styling that covers the rest of this dialog does not reach them and
+   they fall back to raw browser chrome. */
 .option-editor-list li > input {
     flex: 1;
     min-width: 0;
+    padding: 9px 12px;
+    border: 1px solid var(--rule);
+    border-radius: var(--radius-sm);
+    background: var(--surface);
+    color: var(--ink);
+    font-family: inherit;
+    font-size: 14px;
+    line-height: 1.5;
+    transition: border-color 0.12s ease, box-shadow 0.12s ease;
 }
+.option-editor-list li > input::placeholder { color: #9aa5b1; }
+.option-editor-list li > input:focus {
+    outline: none;
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px var(--accent-light);
+}
+/* True/false options are fixed, so they read as labels rather than fields. */
 .option-editor-list li > input[readonly] {
     background: var(--background);
     color: var(--muted);
