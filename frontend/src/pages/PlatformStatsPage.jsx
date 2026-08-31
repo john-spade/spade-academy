@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
-    Award, Users, BookOpen, TrendingUp, Plus, Download, AlertTriangle, Building2,
+    Award, Users, BookOpen, TrendingUp, Plus, Download, AlertTriangle, Building2, DollarSign,
 } from 'lucide-react';
 import api from '../services/api';
 import { errorMessage } from '../lib/api-client';
@@ -11,6 +11,18 @@ import '../styles/adminConsole.css';
 
 const shortDate = (iso) =>
     new Date(iso + 'T00:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' }).toUpperCase();
+
+// Cents in, dollars out. Whole dollars above $1,000 so the metric row stays
+// scannable; cents shown below that, where they are the difference between
+// one sale and none.
+const money = (cents) => {
+    const dollars = (Number(cents) || 0) / 100;
+    return dollars.toLocaleString('en-US', {
+        style: 'currency',
+        currency: 'USD',
+        maximumFractionDigits: dollars >= 1000 ? 0 : 2,
+    });
+};
 
 const fullDate = (value) =>
     value ? new Date(value).toLocaleDateString('en-US', { month: 'numeric', day: 'numeric', year: 'numeric' }) : '—';
@@ -113,7 +125,7 @@ export function PlatformStatsPage() {
                     <button type="button" className="button ghost" onClick={handleReport}>
                         <Download size={16} aria-hidden="true" /> Download report
                     </button>
-                    <Link className="button" to="/platform/courses?new=1">
+                    <Link className="button" to="/courses?new=1">
                         <Plus size={16} aria-hidden="true" /> Create course
                     </Link>
                 </div>
@@ -143,6 +155,12 @@ export function PlatformStatsPage() {
                     label="Published courses"
                     value={stats.publishedCourses}
                     caption="Live in the catalog"
+                />
+                <MetricCard
+                    icon={DollarSign}
+                    label="Course revenue"
+                    value={money(stats.revenueUsdCents)}
+                    caption={`${money(stats.revenueThisMonthUsdCents)} in the last 30 days · ${stats.entitlementsSold} purchases`}
                 />
                 <MetricCard
                     icon={TrendingUp}
@@ -190,7 +208,7 @@ export function PlatformStatsPage() {
             <section className="panel">
                 <div className="panel-head">
                     <h2>Recent organizations</h2>
-                    <Link className="text-link" to="/platform/users">Manage accounts</Link>
+                    <Link className="text-link" to="/users">Manage accounts</Link>
                 </div>
 
                 {stats.recentOrganizations.length === 0 ? (

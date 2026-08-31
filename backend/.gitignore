@@ -31,3 +31,6 @@ Thumbs.db
 
 # TypeScript cache
 *.tsbuildinfo
+# Firebase Admin credentials — full project access, never commit.
+firebase-service-account.json
+*-firebase-adminsdk-*.json

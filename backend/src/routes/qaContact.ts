@@ -2,8 +2,9 @@ import { Router } from 'express';
 import { z } from 'zod';
 import {
     listQaContacts, createQaContact, updateQaContact, myQaContacts,
+    listPlatformContacts, createPlatformContact, updatePlatformContact,
 } from '../controllers/qaContact.js';
-import { authMiddleware, requirePasswordSet, requireMemberRole } from '../middleware/auth.js';
+import { authMiddleware, requirePasswordSet, requireMemberRole, platformAdminOnly } from '../middleware/auth.js';
 import { validate } from '../middleware/validate.js';
 
 const router = Router();
@@ -25,6 +26,15 @@ const contactSchema = z.object({
     department: z.string().trim().max(120).optional(),
     isPrimary: z.boolean().optional(),
 });
+
+// Spade Security's own contact, shown to personal learners who have no
+// employer. Verge staff only: it speaks for the training provider, not for a
+// customer. Declared before "/:id" so "platform" is not read as an id.
+router.get('/platform', platformAdminOnly, listPlatformContacts);
+router.post('/platform', platformAdminOnly, validate(contactSchema), createPlatformContact);
+router.patch('/platform/:id', platformAdminOnly, validate(contactSchema.partial().extend({
+    isActive: z.boolean().optional(),
+})), updatePlatformContact);
 
 router.get('/', admins, listQaContacts);
 router.post('/', admins, validate(contactSchema), createQaContact);

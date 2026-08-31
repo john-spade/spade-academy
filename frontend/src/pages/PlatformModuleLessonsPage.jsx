@@ -1,12 +1,14 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import {
-    ArrowLeft, Plus, FileText, ClipboardList, AlertTriangle, X, Pencil, Clock,
+    ArrowLeft, Plus, FileText, ClipboardList, AlertTriangle, X, Pencil, Clock, CheckCircle2,
 } from 'lucide-react';
 import api from '../services/api';
 import { errorMessage } from '../lib/api-client';
 import { useNotification } from '../context/NotificationContext';
 import { LoadingScreen } from '../components/Common/LoadingScreen';
+import { VideoField } from '../components/Common/VideoField';
+import { QuizEditor } from '../components/Courses/QuizEditor';
 import '../styles/courses.css';
 
 const emptyLesson = { title: '', content: '', video: '' };
@@ -29,6 +31,7 @@ export function PlatformModuleLessonsPage() {
     const [editing, setEditing] = useState(null);
     const [form, setForm] = useState(emptyLesson);
     const [saving, setSaving] = useState(false);
+    const [quizOpen, setQuizOpen] = useState(false);
 
     const load = useCallback(async () => {
         try {
@@ -82,7 +85,7 @@ export function PlatformModuleLessonsPage() {
 
     return (
         <div className="catalog-page">
-            <Link className="back-link" to={`/platform/courses/${courseId}`}>
+            <Link className="back-link" to={`/courses/${courseId}`}>
                 <ArrowLeft size={17} aria-hidden="true" /> Back to modules
             </Link>
 
@@ -130,23 +133,57 @@ export function PlatformModuleLessonsPage() {
             <section className="panel">
                 <div className="panel-head">
                     <h2><ClipboardList size={18} aria-hidden="true" /> Assessment</h2>
-                    {quiz && <span className="muted">Pass mark {quiz.passMark}% · {quiz.maxAttempts ?? 5} attempts</span>}
+                    <div className="head-actions">
+                        {quiz && (
+                            <span className="muted">
+                                Pass mark {quiz.passMark}% · {quiz.maxAttempts ?? 5} attempts
+                            </span>
+                        )}
+                        <button type="button" className="button ghost tiny" onClick={() => setQuizOpen(true)}>
+                            {quiz?.questions?.length
+                                ? <><Pencil size={14} aria-hidden="true" /> Edit assessment</>
+                                : <><Plus size={14} aria-hidden="true" /> Build assessment</>}
+                        </button>
+                    </div>
                 </div>
                 {quiz?.questions?.length ? (
                     <ol className="question-manage-list">
-                        {quiz.questions.map((question) => (
-                            <li key={question.id}>
-                                <strong>{question.text}</strong>
-                                <span>{Array.isArray(question.options) ? question.options.length : 0} options</span>
-                            </li>
-                        ))}
+                        {quiz.questions.map((question) => {
+                            const options = Array.isArray(question.options) ? question.options : [];
+                            const correct = options.filter((option) => option?.isCorrect).length;
+                            return (
+                                <li key={question.id}>
+                                    <strong>{question.text}</strong>
+                                    <span>
+                                        {options.length} options
+                                        {correct > 0 && (
+                                            <> · <CheckCircle2 size={12} aria-hidden="true" /> {correct} correct</>
+                                        )}
+                                    </span>
+                                </li>
+                            );
+                        })}
                     </ol>
                 ) : (
                     <div className="empty-state">
+                        <ClipboardList size={28} aria-hidden="true" />
                         <p>No assessment on this module yet.</p>
+                        <p className="muted">
+                            A learner cannot clear the comprehension gate — and so cannot be issued a
+                            certificate — until this module has questions to answer.
+                        </p>
                     </div>
                 )}
             </section>
+
+            {quizOpen && (
+                <QuizEditor
+                    moduleId={moduleId}
+                    quiz={quiz}
+                    onSaved={load}
+                    onClose={() => setQuizOpen(false)}
+                />
+            )}
 
             {modalOpen && (
                 <div className="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="lesson-title">
@@ -172,12 +209,11 @@ export function PlatformModuleLessonsPage() {
                                         placeholder="The lesson text an employee reads."
                                         onChange={(e) => setForm({ ...form, content: e.target.value })} />
                                 </div>
-                                <div className="field span-2">
-                                    <label htmlFor="l-video">Video URL <span className="field-hint">optional</span></label>
-                                    <input id="l-video" value={form.video}
-                                        placeholder="https://…"
-                                        onChange={(e) => setForm({ ...form, video: e.target.value })} />
-                                </div>
+                                <VideoField
+                                    id="l-video"
+                                    value={form.video}
+                                    onChange={(video) => setForm({ ...form, video })}
+                                />
                             </div>
                         </div>
 

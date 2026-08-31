@@ -20,6 +20,7 @@ import certificateRoutes from './routes/certificate.js';
 import complianceRoutes from './routes/compliance.js';
 import siteRoutes from './routes/site.js';
 import qaContactRoutes from './routes/qaContact.js';
+import supportRoutes from './routes/support.js';
 import entitlementRoutes from './routes/entitlement.js';
 import enrollmentRoutes from './routes/enrollment.js';
 import organizationRoutes from './routes/organization.js';
@@ -37,13 +38,19 @@ const __dirname = path.dirname(__filename);
 
 app.set('trust proxy', 1);
 
+// The staff console runs on its own hostname (admin.*), which makes it a
+// separate origin from the customer app even though one build serves both.
+// Both have to be listed or the console's very first API call is blocked.
 const allowedOrigins = [
   'https://academy.spadesecurityservices.com',
+  'https://admin.academy.spadesecurityservices.com',
   'https://spade-academy-frontend-production.up.railway.app',
   'https://spade-academy-backend-production.up.railway.app',
   'https://vergeacademy.com',
   'https://www.vergeacademy.com',
+  'https://admin.vergeacademy.com',
   'http://localhost:5173',
+  'http://admin.localhost:5173',
   'http://localhost:8080',
   'http://localhost:8084',
   'http://127.0.0.1:8080',
@@ -94,6 +101,7 @@ app.use('/api/enrollments', enrollmentRoutes);
 app.use('/api/entitlements', entitlementRoutes);
 app.use('/api/sites', siteRoutes);
 app.use('/api/qa-contacts', qaContactRoutes);
+app.use('/api/support', supportRoutes);
 app.use('/api/orgs', organizationRoutes);
 app.use('/api/plans', planRoutes);
 

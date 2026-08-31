@@ -2,9 +2,9 @@ import { db } from '../db/index.js';
 import {
     users, courses, certificates, enrollments, organizations, organizationMembers,
     trainingRecords, companyQuestions, planDocuments, planDocumentVersions,
-    planAcknowledgements, quizAttempts, quizzes, modules, notifications,
+    planAcknowledgements, quizAttempts, quizzes, modules, notifications, entitlements,
 } from '../db/schema.js';
-import { eq, and, count, desc, inArray, gte } from 'drizzle-orm';
+import { eq, and, count, desc, inArray, gte, sum, isNull } from 'drizzle-orm';
 import type { Response } from 'express';
 import type { AuthRequest } from '../middleware/auth.js';
 import { courseCompletionState } from './progress.js';
@@ -36,6 +36,20 @@ export const getDashboardStats = async (_req: AuthRequest, res: Response) => {
             db.select({ value: count() }).from(enrollments).where(eq(enrollments.status, 'COMPLETED')),
             db.select({ value: count() }).from(certificates).where(gte(certificates.issuedAt, monthAgo)),
             db.select({ value: count() }).from(users).where(gte(users.createdAt, monthAgo)),
+        ]);
+
+        // Money actually taken, in cents.
+        //
+        // Revoked entitlements are excluded — a refunded or withdrawn purchase
+        // is not revenue. Comped and granted seats carry an amount of zero, so
+        // they fall out of the sum without being filtered by source.
+        const [[revenueAll], [revenueMonth], [paidCount]] = await Promise.all([
+            db.select({ value: sum(entitlements.amountUsdCents) }).from(entitlements)
+                .where(isNull(entitlements.revokedAt)),
+            db.select({ value: sum(entitlements.amountUsdCents) }).from(entitlements)
+                .where(and(isNull(entitlements.revokedAt), gte(entitlements.grantedAt, monthAgo))),
+            db.select({ value: count() }).from(entitlements)
+                .where(isNull(entitlements.revokedAt)),
         ]);
 
         // Certificates issued per day for the last week, zero-filled so the
@@ -89,6 +103,9 @@ export const getDashboardStats = async (_req: AuthRequest, res: Response) => {
             completionRate: Number(enrollmentCount?.value ?? 0) > 0
                 ? Math.round((Number(completedCount?.value ?? 0) / Number(enrollmentCount!.value)) * 100)
                 : 0,
+            revenueUsdCents: Number(revenueAll?.value ?? 0),
+            revenueThisMonthUsdCents: Number(revenueMonth?.value ?? 0),
+            entitlementsSold: Number(paidCount?.value ?? 0),
             certificatesByDay,
             recentActivity,
             recentOrganizations,

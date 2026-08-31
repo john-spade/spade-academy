@@ -34,6 +34,19 @@ export const siteTypeEnum = pgEnum('site_type', [
 
 export const planDocumentKindEnum = pgEnum('plan_document_kind', ['WVPP', 'EMERGENCY_PROCEDURES', 'REPORTING_POLICY', 'OTHER']);
 export const inviteStatusEnum = pgEnum('invite_status', ['PENDING', 'ACCEPTED', 'REVOKED', 'EXPIRED']);
+/**
+ * How much interactivity a course demands.
+ *
+ *  NONE          no Q&A step. For courses with no employer-plan component.
+ *  OFFER         the route must be offered and the learner must act on it —
+ *                either by asking, or by explicitly attesting they have no
+ *                question. Satisfied without anyone answering.
+ *  PLAN_CONTACT  full SB 553 handling: a designated knowledgeable contact
+ *                must exist, and an asked question holds completion until it
+ *                is answered.
+ */
+export const qaPolicyEnum = pgEnum('qa_policy', ['NONE', 'OFFER', 'PLAN_CONTACT']);
+
 export const questionStatusEnum = pgEnum('question_status', ['OPEN', 'IN_PROGRESS', 'ANSWERED', 'CLOSED']);
 
 // What the learner says their question is about. Optional — an employee should
@@ -154,6 +167,17 @@ export const courses = pgTable('courses', {
     requiresAnnualRetraining: boolean('requires_annual_retraining').default(false).notNull(),
     renewalMonths: integer('renewal_months').default(12).notNull(),
     planVersion: text('plan_version'),
+    // How this course satisfies the interactivity requirement. SB 553 needs a
+    // knowledgeable plan contact; a heat-illness course does not, so the
+    // obligation is set per course rather than applied to the whole catalog.
+    qaPolicy: qaPolicyEnum('qa_policy').default('OFFER').notNull(),
+    // Verge's internal service target for answering, in hours. The statute
+    // sets no deadline for SB 553 plan questions; this drives the overdue
+    // flag employers see, not a legal claim.
+    qaResponseTargetHours: integer('qa_response_target_hours').default(24).notNull(),
+    // Whether an unanswered question holds the certificate. Only meaningful
+    // under PLAN_CONTACT.
+    qaBlocksCompletion: boolean('qa_blocks_completion').default(true).notNull(),
     trainingSummary: text('training_summary'),
     trainingFacilitatorName: text('training_facilitator_name'),
     trainingFacilitatorQualifications: text('training_facilitator_qualifications'),
@@ -288,6 +312,13 @@ export const planDocumentVersions = pgTable('plan_document_versions', {
     fileSize: integer('file_size'),
     contentText: text('content_text'),
     checksum: text('checksum'),
+    // Plan particulars, held on the version rather than the document because a
+    // revision can change any of them, and a training record must point at the
+    // set that was in force when the employee was trained.
+    effectiveDate: timestamp('effective_date'),
+    locationsCovered: text('locations_covered'),
+    reportingProcedure: text('reporting_procedure'),
+    emergencyContacts: text('emergency_contacts'),
     uploadedByUserId: uuid('uploaded_by_user_id').references(() => users.id),
     // Cal/OSHA keeps written plans for five years; records for one.
     retainUntil: timestamp('retain_until'),
@@ -423,9 +454,27 @@ export const userLessonProgress = pgTable('user_lesson_progress', {
  * appointment to make, never Verge's. A backup is supported because a single
  * unavailable contact stalls every learner at the last gate.
  */
+/**
+ * Who answers a learner's questions about the plan they are trained on.
+ *
+ * Two scopes, and the difference is not cosmetic:
+ *
+ *   organizationId set   the employer's own designated knowledgeable person.
+ *                        SB 553 requires this: only they can speak to their
+ *                        own written plan, their sites, and their reporting
+ *                        procedure. Verge cannot supply it on their behalf.
+ *
+ *   organizationId null  Spade Security, as the training provider. This is
+ *                        the fallback for personal learners, who have no
+ *                        employer plan in Verge at all. Spade answers about
+ *                        the course and the law — never about a particular
+ *                        employer's plan, which it has not seen.
+ */
 export const qaContacts = pgTable('qa_contacts', {
     id: uuid('id').primaryKey().defaultRandom(),
-    organizationId: uuid('organization_id').references(() => organizations.id).notNull(),
+    // Null means the platform default: Spade Security, maintained by Verge
+    // staff and used when a learner has no employer.
+    organizationId: uuid('organization_id').references(() => organizations.id),
     // Set when the contact also holds an account here, so answers can be
     // written in the product rather than only received by email.
     userId: uuid('user_id').references(() => users.id),
@@ -457,6 +506,16 @@ export const companyQuestions = pgTable('company_questions', {
     // record still names them after the appointment changes.
     routedToContactId: uuid('routed_to_contact_id'),
     routedToName: text('routed_to_name'),
+    // Which plan was in force when this was asked. Denormalised alongside the
+    // reference so the record still reads correctly if a version is ever
+    // pruned under a retention policy.
+    planDocumentVersionId: uuid('plan_document_version_id'),
+    planVersionLabel: text('plan_version_label'),
+    // asked_at plus the course's target. Stored rather than computed so that
+    // changing the target later does not retroactively make past questions
+    // overdue.
+    dueAt: timestamp('due_at'),
+    firstRespondedAt: timestamp('first_responded_at'),
     askedAt: timestamp('asked_at').defaultNow().notNull(),
     respondedAt: timestamp('responded_at'),
 }, (table) => ({
@@ -696,4 +755,94 @@ export const userModuleProgressRelations = relations(userModuleProgress, ({ one 
 export const auditLogRelations = relations(auditLog, ({ one }) => ({
     actor: one(users, { fields: [auditLog.actorUserId], references: [users.id] }),
     organization: one(organizations, { fields: [auditLog.organizationId], references: [organizations.id] }),
+}));
+
+// ─────────────────────────────────────────────────────────────────
+// Support conversations
+//
+// Deliberately separate from `company_questions`. That table is the SB 553
+// interactive Q&A: an employee asks their own employer about their own
+// workplace plan, a designated person answers, and the exchange is evidence
+// that the interactivity requirement was met. This is product support —
+// Verge staff helping a customer with the software. Mixing them would put
+// helpdesk chatter into a compliance record.
+// ─────────────────────────────────────────────────────────────────
+export const supportThreadStatusEnum = pgEnum('support_thread_status', ['OPEN', 'PENDING', 'RESOLVED']);
+
+export const supportThreads = pgTable('support_threads', {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: uuid('user_id').references(() => users.id).notNull(),
+    // Kept even though it is derivable from the user, because a person can
+    // leave an organization and the thread still belongs to that account.
+    organizationId: uuid('organization_id').references(() => organizations.id),
+    subject: text('subject').notNull(),
+    status: supportThreadStatusEnum('status').default('OPEN').notNull(),
+    assignedToUserId: uuid('assigned_to_user_id').references(() => users.id),
+    lastMessageAt: timestamp('last_message_at').defaultNow().notNull(),
+    // Read state as two timestamps rather than a row per message per side:
+    // a thread has exactly two sides, and "unread" is just "a message newer
+    // than when you last looked".
+    lastStaffReadAt: timestamp('last_staff_read_at'),
+    lastUserReadAt: timestamp('last_user_read_at'),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+});
+
+export const supportMessages = pgTable('support_messages', {
+    id: uuid('id').primaryKey().defaultRandom(),
+    threadId: uuid('thread_id').references(() => supportThreads.id).notNull(),
+    senderUserId: uuid('sender_user_id').references(() => users.id).notNull(),
+    // Stored rather than derived from the sender's current role: staff change
+    // roles, and a message must always read as what it was when it was sent.
+    fromStaff: boolean('from_staff').default(false).notNull(),
+    body: text('body').notNull(),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+});
+
+export const supportThreadsRelations = relations(supportThreads, ({ one, many }) => ({
+    user: one(users, { fields: [supportThreads.userId], references: [users.id] }),
+    organization: one(organizations, { fields: [supportThreads.organizationId], references: [organizations.id] }),
+    messages: many(supportMessages),
+}));
+
+export const supportMessagesRelations = relations(supportMessages, ({ one }) => ({
+    thread: one(supportThreads, { fields: [supportMessages.threadId], references: [supportThreads.id] }),
+    sender: one(users, { fields: [supportMessages.senderUserId], references: [users.id] }),
+}));
+
+// ─────────────────────────────────────────────────────────────────
+// SB 553 plan-specific Q&A
+//
+// The statute requires an opportunity for interactive questions and answers
+// with a person knowledgeable about the *employer's own* plan. That is a
+// different obligation from the quiz: a quiz proves comprehension of the
+// course, this proves the employee could ask about their workplace.
+//
+// Not every course carries that obligation, which is why the policy lives on
+// the course rather than being applied to all of them.
+// ─────────────────────────────────────────────────────────────────
+
+/**
+ * Answers, kept append-only.
+ *
+ * A question and its answer are compliance evidence, so nothing here is ever
+ * updated in place — a correction or a follow-up is another row. The employer
+ * can show what was asked, what was said, by whom, and when, in order.
+ */
+export const questionResponses = pgTable('question_responses', {
+    id: uuid('id').primaryKey().defaultRandom(),
+    questionId: uuid('question_id').references(() => companyQuestions.id).notNull(),
+    responderUserId: uuid('responder_user_id').references(() => users.id),
+    // Captured at the time of answering: the person's appointment can change,
+    // and the record must still name who actually answered, in what role.
+    responderName: text('responder_name').notNull(),
+    responderJobTitle: text('responder_job_title'),
+    body: text('body').notNull(),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+}, (table) => ({
+    questionIdx: index('question_responses_question_idx').on(table.questionId, table.createdAt),
+}));
+
+export const questionResponsesRelations = relations(questionResponses, ({ one }) => ({
+    question: one(companyQuestions, { fields: [questionResponses.questionId], references: [companyQuestions.id] }),
+    responder: one(users, { fields: [questionResponses.responderUserId], references: [users.id] }),
 }));

@@ -5,6 +5,7 @@ import { eq, count, sql, and, inArray } from 'drizzle-orm';
 import type { Response } from 'express';
 import type { AuthRequest } from '../middleware/auth.js';
 import { checkAndGenerateCertificate } from './progress.js';
+import { recordAudit } from '../services/audit.js';
 
 /**
  * Progress may only be recorded against a course the learner is actually
@@ -474,42 +475,108 @@ export const submitModuleQuiz = async (req: AuthRequest, res: Response) => {
 
 export const updateModuleQuiz = async (req: AuthRequest, res: Response) => {
     const moduleId = req.params.id as string;
-    const { questions: quizQuestions } = req.body;
+    const { questions: submitted, passMark, maxAttempts } = req.body || {};
+
+    if (!Array.isArray(submitted) || submitted.length === 0) {
+        return res.status(400).json({ message: 'A quiz needs at least one question.' });
+    }
+
+    // Verge issues certificates against 80. Accepting a lower bar here would
+    // let an assessment certify comprehension the certificate then overstates.
+    const requestedPassMark = passMark === undefined ? 80 : Number(passMark);
+    if (!Number.isInteger(requestedPassMark) || requestedPassMark < 80 || requestedPassMark > 100) {
+        return res.status(400).json({ message: 'Pass mark must be a whole number between 80 and 100.' });
+    }
+
+    const requestedAttempts = maxAttempts === undefined ? 5 : Number(maxAttempts);
+    if (!Number.isInteger(requestedAttempts) || requestedAttempts < 1 || requestedAttempts > 20) {
+        return res.status(400).json({ message: 'Attempts must be a whole number between 1 and 20.' });
+    }
+
+    // Validate everything before writing: the transaction below clears the
+    // existing question bank first, so a payload rejected halfway through
+    // would leave the module with no assessment at all.
+    const prepared: {
+        text: string;
+        type: 'MULTIPLE_CHOICE' | 'TRUE_OR_FALSE';
+        options: { id: string; text: string; isCorrect: boolean }[];
+        answerText: string | null;
+    }[] = [];
+
+    for (const [index, question] of submitted.entries()) {
+        const position = index + 1;
+        const text = String(question?.text ?? '').trim();
+        if (!text) return res.status(400).json({ message: `Question ${position} has no text.` });
+
+        const type = question?.type === 'TRUE_OR_FALSE' ? ('TRUE_OR_FALSE' as const) : ('MULTIPLE_CHOICE' as const);
+
+        const options = (Array.isArray(question?.options) ? question.options : [])
+            .map((option: any, optionIndex: number) => ({
+                id: String(option?.id ?? `o${optionIndex + 1}`),
+                text: String(option?.text ?? '').trim(),
+                isCorrect: Boolean(option?.isCorrect),
+            }))
+            .filter((option: { text: string }) => option.text);
+
+        if (options.length < 2) {
+            return res.status(400).json({ message: `Question ${position} needs at least two answer options.` });
+        }
+        if (!options.some((option: { isCorrect: boolean }) => option.isCorrect)) {
+            return res.status(400).json({ message: `Question ${position} has no correct answer marked.` });
+        }
+        // An attempt records the option id it chose. Duplicates would make a
+        // stored answer ambiguous when that attempt is read back as evidence.
+        if (new Set(options.map((option: { id: string }) => option.id)).size !== options.length) {
+            return res.status(400).json({ message: `Question ${position} has two options sharing an id.` });
+        }
+
+        prepared.push({
+            text,
+            type,
+            options,
+            answerText: question?.answerText ? String(question.answerText).trim() : null,
+        });
+    }
 
     try {
         await db.transaction(async (tx) => {
-            // Check if quiz exists
             let [quiz] = await tx.select().from(quizzes).where(eq(quizzes.moduleId, moduleId));
 
             if (!quiz) {
-                // Create a quiz if it doesn't exist
-                const [createdQuiz] = await tx.insert(quizzes).values({
+                const [created] = await tx.insert(quizzes).values({
                     moduleId,
-                    passMark: 70, // Default
+                    passMark: requestedPassMark,
+                    maxAttempts: requestedAttempts,
                 }).returning();
-                quiz = createdQuiz;
+                quiz = created;
+            } else {
+                await tx.update(quizzes)
+                    .set({ passMark: requestedPassMark, maxAttempts: requestedAttempts })
+                    .where(eq(quizzes.id, quiz.id));
             }
 
-            // Delete existing questions for this quiz
+            // Past attempts are deliberately left in place. They record what a
+            // learner answered on the day against the bank as it then stood,
+            // and editing the questions later does not change that history.
             await tx.delete(questions).where(eq(questions.quizId, quiz!.id));
-
-            // Insert new questions if provided
-            if (quizQuestions && Array.isArray(quizQuestions) && quizQuestions.length > 0) {
-                const questionsToInsert = quizQuestions.map((q: any) => ({
-                    quizId: quiz!.id,
-                    text: q.text,
-                    type: q.type || 'MULTIPLE_CHOICE',
-                    options: q.options,
-                    answerText: q.answerText || null,
-                }));
-
-                await tx.insert(questions).values(questionsToInsert);
-            }
+            await tx.insert(questions).values(prepared.map((q) => ({ ...q, quizId: quiz!.id })));
         });
 
-        res.json({ message: 'Quiz updated successfully' });
+        await recordAudit(req, {
+            action: 'course.quiz.updated',
+            entityType: 'module',
+            entityId: moduleId,
+            detail: { questionCount: prepared.length, passMark: requestedPassMark, maxAttempts: requestedAttempts },
+        });
+
+        return res.json({
+            message: 'Assessment saved.',
+            questionCount: prepared.length,
+            passMark: requestedPassMark,
+            maxAttempts: requestedAttempts,
+        });
     } catch (error) {
         console.error('Update quiz error:', error);
-        res.status(500).json({ message: 'Internal server error' });
+        return res.status(500).json({ message: 'Internal server error' });
     }
 };

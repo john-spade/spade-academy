@@ -3,8 +3,7 @@ import { NavLink } from 'react-router-dom';
 import {
     LayoutDashboard, BookOpen, Award, LogOut,
     Globe, Users, FileText,
-    MessageSquare, Building2, ShieldCheck, Archive, Library, LineChart,
-} from 'lucide-react';
+    MessageSquare, Building2, ShieldCheck, Archive, Library, LineChart, Inbox } from 'lucide-react';
 import { useSidebar } from './MainLayout';
 import { useAuth } from '../../context/AuthContext';
 import { MARKETING_HOME } from '../../lib/marketing';
@@ -47,9 +46,10 @@ export const Sidebar = () => {
                     <>
                         {!collapsed && <p className="nav-group">Verge operations</p>}
                         <NavItem to="/" end icon={LayoutDashboard} label="Dashboard" collapsed={collapsed} />
-                        <NavItem to="/platform/courses" icon={BookOpen} label="Courses" collapsed={collapsed} />
-                        <NavItem to="/platform/users" icon={Users} label="Accounts" collapsed={collapsed} />
-                        <NavItem to="/platform/review" icon={LineChart} label="Owner review" collapsed={collapsed} />
+                        <NavItem to="/courses" icon={BookOpen} label="Courses" collapsed={collapsed} />
+                        <NavItem to="/inbox" icon={Inbox} label="Support inbox" collapsed={collapsed} />
+                        <NavItem to="/users" icon={Users} label="Accounts" collapsed={collapsed} />
+                        <NavItem to="/review" icon={LineChart} label="Owner review" collapsed={collapsed} />
                     </>
                 ) : (
                     <>

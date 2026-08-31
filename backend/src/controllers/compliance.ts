@@ -2,7 +2,7 @@ import { db } from '../db/index.js';
 import {
     companyQuestions, courses, trainingRecords, users, organizations,
     organizationCourseConfig, interactionOffers, planAcknowledgements,
-    planDocumentVersions, planDocuments, notifications,
+    planDocumentVersions, planDocuments, notifications, questionResponses,
 } from '../db/schema.js';
 import { and, desc, eq, inArray, isNull } from 'drizzle-orm';
 import type { Response } from 'express';
@@ -126,6 +126,26 @@ export const recordInteractionOffer = async (req: AuthRequest, res: Response) =>
 };
 
 /** Routes a learner question to their employer's knowledgeable contact. */
+/**
+ * The employer's plan as it stands right now.
+ *
+ * Captured onto a question at ask time so the exchange can be read back
+ * against the document that was actually in force — a revision six months
+ * later must not silently re-point old evidence.
+ */
+const currentPlanVersion = async (organizationId: string | null) => {
+    if (!organizationId) return null;
+    const [row] = await db.select({
+        id: planDocumentVersions.id,
+        versionNumber: planDocumentVersions.versionNumber,
+        versionLabel: planDocumentVersions.versionLabel,
+    }).from(planDocuments)
+        .innerJoin(planDocumentVersions, eq(planDocuments.currentVersionId, planDocumentVersions.id))
+        .where(and(eq(planDocuments.organizationId, organizationId), eq(planDocuments.kind, 'WVPP')))
+        .limit(1);
+    return row ?? null;
+};
+
 export const askCompanyQuestion = async (req: AuthRequest, res: Response) => {
     const courseId = req.params.courseId as string;
     const actor = req.user;
@@ -138,7 +158,26 @@ export const askCompanyQuestion = async (req: AuthRequest, res: Response) => {
     try {
         // Route to the employer's designated contact. Captured on the row so the
         // record still names who was responsible after the appointment changes.
-        const designated = actor.organizationId ? await resolveResponder(actor.organizationId) : null;
+        // Always resolved, never short-circuited on the absence of an
+        // employer: a personal learner is routed to Spade Security as the
+        // training provider rather than to nobody.
+        const designated = await resolveResponder(actor.organizationId);
+
+        const [courseRow] = await db.select({
+            title: courses.title,
+            qaPolicy: courses.qaPolicy,
+            targetHours: courses.qaResponseTargetHours,
+            blocks: courses.qaBlocksCompletion,
+        }).from(courses).where(eq(courses.id, courseId)).limit(1);
+
+        const plan = await currentPlanVersion(actor.organizationId);
+
+        // Verge's own service target, not a statutory deadline — SB 553 sets
+        // no response time for plan questions. Stored on the row so changing
+        // the course target later cannot make past questions retrospectively
+        // overdue.
+        const targetHours = courseRow?.targetHours ?? 24;
+        const dueAt = new Date(Date.now() + targetHours * 3600 * 1000);
 
         const [created] = await db.insert(companyQuestions).values({
             courseId,
@@ -148,24 +187,31 @@ export const askCompanyQuestion = async (req: AuthRequest, res: Response) => {
             category: CATEGORIES.includes(req.body?.category) ? req.body.category : null,
             routedToContactId: designated?.id ?? null,
             routedToName: designated?.fullName ?? null,
+            planDocumentVersionId: plan?.id ?? null,
+            planVersionLabel: plan?.versionLabel ?? (plan ? `v${plan.versionNumber}` : null),
+            dueAt,
         }).returning();
 
-        if (actor.organizationId) {
-            const [course] = await db.select({ title: courses.title }).from(courses).where(eq(courses.id, courseId)).limit(1);
-            const courseTitle = course?.title ?? 'your assigned training';
+        {
+            const courseTitle = courseRow?.title ?? 'your training';
 
             // The designated contact first. Owners are copied only when no
             // contact has been designated, so a real appointment is not drowned
             // out by everyone receiving everything.
             const recipients = designated
                 ? [{ email: designated.email, fullName: designated.fullName }]
-                : (await db.select({ email: users.email, fullName: users.fullName })
-                    .from(users)
-                    .where(and(
-                        eq(users.organizationId, actor.organizationId),
-                        inArray(users.memberRole, ['KNOWLEDGEABLE_CONTACT', 'OWNER']),
-                        eq(users.isActive, true),
-                    )));
+                : actor.organizationId
+                    ? (await db.select({ email: users.email, fullName: users.fullName })
+                        .from(users)
+                        .where(and(
+                            eq(users.organizationId, actor.organizationId),
+                            inArray(users.memberRole, ['KNOWLEDGEABLE_CONTACT', 'OWNER']),
+                            eq(users.isActive, true),
+                        )))
+                    // A personal learner with no platform contact configured
+                    // has nowhere to route to. The question is still recorded;
+                    // the gap is Verge's to fix, not the learner's.
+                    : [];
 
             await Promise.all(recipients.filter((c) => c.email).map((contact) => {
                 const message = questionRoutedEmail({
@@ -173,13 +219,39 @@ export const askCompanyQuestion = async (req: AuthRequest, res: Response) => {
                     learnerName: actor.fullName,
                     courseTitle,
                     question,
-                    url: `${FRONTEND_URL}/employer/questions`,
+                    url: designated?.scope === 'PLATFORM'
+                        ? `${FRONTEND_URL}/plan-questions`
+                        : `${FRONTEND_URL}/employer/questions`,
                 });
                 return sendMail({ ...message, to: contact.email! });
             }));
+
+            // Email is not reliable enough to be the only channel, and the
+            // designated contact may live in the product all day. Only for
+            // contacts who actually hold an account here.
+            if (designated?.userId) {
+                await db.insert(notifications).values({
+                    userId: designated.userId,
+                    title: 'An employee asked about your plan',
+                    message: `${actor.fullName} asked a question during ${courseTitle}. A reply is expected within ${targetHours} hours.`,
+                });
+            }
         }
 
-        res.status(201).json(created);
+        // Under PLAN_CONTACT the certificate waits on this answer, and the
+        // learner is told so rather than discovering it at the last gate.
+        const holdsCompletion = courseRow?.qaPolicy === 'PLAN_CONTACT' && courseRow?.blocks === true;
+
+        res.status(201).json({
+            ...created,
+            holdsCompletion,
+            routedTo: designated?.fullName ?? null,
+            // EMPLOYER means their own designated person; PLATFORM means Spade
+            // Security answering as the training provider, which can speak to
+            // the course and the law but not to a particular employer's plan.
+            routedScope: designated?.scope ?? null,
+            dueAt,
+        });
     } catch (error) {
         console.error('Ask company question error:', error);
         res.status(500).json({ message: 'Internal server error' });
@@ -208,9 +280,50 @@ export const answerCompanyQuestion = async (req: AuthRequest, res: Response) => 
             return res.status(403).json({ message: 'You can only answer questions from your own organization.' });
         }
 
-        const [updated] = await db.update(companyQuestions).set({
-            response, status: 'ANSWERED', respondedByUserId: actor.id, respondedAt: new Date(),
-        }).where(eq(companyQuestions.id, questionId)).returning();
+        const now = new Date();
+
+        // Job title matters in the record: the statute asks for a person
+        // knowledgeable about the plan, and "HR Manager" is what makes the
+        // answer defensible later.
+        const [responderProfile] = await db.select({ jobTitle: users.jobTitle })
+            .from(users).where(eq(users.id, actor.id)).limit(1);
+
+        const updated = await db.transaction(async (tx) => {
+            // Append, never overwrite. A correction or a follow-up is another
+            // row, so the employer can show exactly what was said and when.
+            await tx.insert(questionResponses).values({
+                questionId,
+                responderUserId: actor.id,
+                responderName: actor.fullName,
+                responderJobTitle: responderProfile?.jobTitle ?? null,
+                body: response,
+            });
+
+            // The columns on the question itself hold the *first* answer and
+            // are never rewritten — that timestamp is what response time and
+            // the completion gate are measured against.
+            const firstAnswer = !question.firstRespondedAt;
+            const [row] = await tx.update(companyQuestions).set({
+                status: 'ANSWERED',
+                ...(firstAnswer
+                    ? {
+                        response,
+                        respondedByUserId: actor.id,
+                        respondedAt: now,
+                        firstRespondedAt: now,
+                    }
+                    : {}),
+            }).where(eq(companyQuestions.id, questionId)).returning();
+
+            return row;
+        });
+
+        await recordAudit(req, {
+            action: question.firstRespondedAt ? 'qa.question.followup' : 'qa.question.answered',
+            entityType: 'company_question',
+            entityId: questionId,
+            detail: { responder: actor.fullName, planVersion: question.planVersionLabel },
+        });
 
         // Close the loop. Without this the learner has no way to know their
         // question was answered, and the interactive opportunity is only
@@ -501,21 +614,80 @@ export const openQuestionQueue = async (req: AuthRequest, res: Response) => {
             question: companyQuestions.question,
             status: companyQuestions.status,
             response: companyQuestions.response,
+            category: companyQuestions.category,
             askedAt: companyQuestions.askedAt,
             respondedAt: companyQuestions.respondedAt,
+            firstRespondedAt: companyQuestions.firstRespondedAt,
+            dueAt: companyQuestions.dueAt,
+            routedToName: companyQuestions.routedToName,
+            planVersionLabel: companyQuestions.planVersionLabel,
             learnerName: users.fullName,
             learnerJobTitle: users.jobTitle,
             courseTitle: courses.title,
             courseId: courses.id,
+            qaPolicy: courses.qaPolicy,
+            blocksCompletion: courses.qaBlocksCompletion,
         }).from(companyQuestions)
             .innerJoin(users, eq(companyQuestions.userId, users.id))
             .innerJoin(courses, eq(companyQuestions.courseId, courses.id))
             .where(eq(companyQuestions.organizationId, actor.organizationId))
             .orderBy(desc(companyQuestions.askedAt));
 
+        // Every answer ever given, so the employer can show the full exchange
+        // rather than only the first reply.
+        const ids = rows.map((row) => row.id);
+        const history = ids.length
+            ? await db.select({
+                questionId: questionResponses.questionId,
+                responderName: questionResponses.responderName,
+                responderJobTitle: questionResponses.responderJobTitle,
+                body: questionResponses.body,
+                createdAt: questionResponses.createdAt,
+            }).from(questionResponses)
+                .where(inArray(questionResponses.questionId, ids))
+                .orderBy(questionResponses.createdAt)
+            : [];
+
+        const byQuestion = new Map<string, typeof history>();
+        for (const row of history) {
+            const list = byQuestion.get(row.questionId) ?? [];
+            list.push(row);
+            byQuestion.set(row.questionId, list);
+        }
+
+        const now = Date.now();
+        const questions = rows.map((row) => {
+            const waiting = row.status === 'OPEN' || row.status === 'IN_PROGRESS';
+            return {
+                ...row,
+                responses: byQuestion.get(row.id) ?? [],
+                // Against Verge's service target, not a statutory deadline —
+                // SB 553 sets no response time for plan questions.
+                isOverdue: waiting && Boolean(row.dueAt) && row.dueAt!.getTime() < now,
+                // Only a PLAN_CONTACT course holds a certificate on an answer.
+                holdingCompletion: waiting && row.qaPolicy === 'PLAN_CONTACT' && row.blocksCompletion,
+                hoursToRespond: row.firstRespondedAt
+                    ? Math.round(((row.firstRespondedAt.getTime() - row.askedAt.getTime()) / 3600000) * 10) / 10
+                    : null,
+            };
+        });
+
+        const answered = questions.filter((q) => q.hoursToRespond !== null);
+        const averageHours = answered.length
+            ? Math.round((answered.reduce((sum, q) => sum + (q.hoursToRespond ?? 0), 0) / answered.length) * 10) / 10
+            : null;
+
         res.json({
-            questions: rows,
-            openCount: rows.filter((row) => row.status === 'OPEN').length,
+            questions,
+            // What the employer is actually accountable for, at a glance.
+            metrics: {
+                open: questions.filter((q) => q.status === 'OPEN' || q.status === 'IN_PROGRESS').length,
+                overdue: questions.filter((q) => q.isOverdue).length,
+                holdingCompletion: questions.filter((q) => q.holdingCompletion).length,
+                answered: answered.length,
+                averageResponseHours: averageHours,
+            },
+            openCount: questions.filter((row) => row.status === 'OPEN').length,
         });
     } catch (error) {
         console.error('Question queue error:', error);

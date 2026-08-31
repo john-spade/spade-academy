@@ -73,8 +73,22 @@ export const getCourses = async (req: AuthRequest, res: Response) => {
     }
 };
 
+/**
+ * A course price in whole cents.
+ *
+ * Zero is meaningful and must survive: it is how a course is made free to
+ * personal learners, so `|| default` would silently re-price it. Anything
+ * that is not a non-negative whole number is rejected rather than coerced.
+ */
+const normalizePrice = (value: unknown): number | null => {
+    if (value === undefined || value === null || value === '') return null;
+    const cents = Math.round(Number(value));
+    if (!Number.isFinite(cents) || cents < 0 || cents > 10_000_00) return null;
+    return cents;
+};
+
 export const createCourse = async (req: AuthRequest, res: Response) => {
-    const { title, description, isPublished, thumbnail, certificateTemplate, requiresAnnualRetraining, renewalMonths, planVersion, trainingSummary, trainingFacilitatorName, trainingFacilitatorQualifications, companyContactName, companyContactTitle, companyContactMethod } = req.body;
+    const { title, description, isPublished, thumbnail, certificateTemplate, requiresAnnualRetraining, renewalMonths, planVersion, trainingSummary, trainingFacilitatorName, trainingFacilitatorQualifications, companyContactName, companyContactTitle, companyContactMethod, priceUsdCents } = req.body;
 
     if (!title || !description) {
         return res.status(400).json({ message: 'Title and description are required' });
@@ -102,6 +116,7 @@ export const createCourse = async (req: AuthRequest, res: Response) => {
             companyContactName: companyContactName || null,
             companyContactTitle: companyContactTitle || null,
             companyContactMethod: companyContactMethod || null,
+            ...(normalizePrice(priceUsdCents) === null ? {} : { priceUsdCents: normalizePrice(priceUsdCents)! }),
             order: nextOrder,
         }).returning();
 
@@ -114,7 +129,7 @@ export const createCourse = async (req: AuthRequest, res: Response) => {
 
 export const updateCourse = async (req: AuthRequest, res: Response) => {
     const { id } = req.params;
-    const { title, description, isPublished, thumbnail, certificateTemplate, requiresAnnualRetraining, renewalMonths, planVersion, trainingSummary, trainingFacilitatorName, trainingFacilitatorQualifications, companyContactName, companyContactTitle, companyContactMethod } = req.body;
+    const { title, description, isPublished, thumbnail, certificateTemplate, requiresAnnualRetraining, renewalMonths, planVersion, trainingSummary, trainingFacilitatorName, trainingFacilitatorQualifications, companyContactName, companyContactTitle, companyContactMethod, priceUsdCents } = req.body;
 
     try {
         const updateData: any = {};
@@ -126,6 +141,13 @@ export const updateCourse = async (req: AuthRequest, res: Response) => {
         if (requiresAnnualRetraining !== undefined) updateData.requiresAnnualRetraining = !!requiresAnnualRetraining;
         if (renewalMonths !== undefined) updateData.renewalMonths = Number(renewalMonths) || 12;
         if (planVersion !== undefined) updateData.planVersion = planVersion || null;
+        if (priceUsdCents !== undefined) {
+            const cents = normalizePrice(priceUsdCents);
+            if (cents === null) {
+                return res.status(400).json({ message: 'Price must be a whole number of cents between 0 and 1,000,000.' });
+            }
+            updateData.priceUsdCents = cents;
+        }
         if (trainingSummary !== undefined) updateData.trainingSummary = trainingSummary || null;
         if (trainingFacilitatorName !== undefined) updateData.trainingFacilitatorName = trainingFacilitatorName || null;
         if (trainingFacilitatorQualifications !== undefined) updateData.trainingFacilitatorQualifications = trainingFacilitatorQualifications || null;
